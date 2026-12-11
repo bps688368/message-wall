@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>精选留言 · 投屏</title>
+<!--
+  投屏页 2：精选留言大屏（只在晚宴控台电脑上打开，不要发到参会群里）
+  主持人在管理员后台点“精选”的留言会轮流在这里大字展示；没精选时显示等候态。
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root { --gold: #fbbf24; }
+  html, body { height: 100%; overflow: hidden; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(135deg, #050a2e 0%, #0b1160 40%, #1e1b6e 68%, #3b1d8f 100%);
+    color: #fff; }
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(900px 420px at 10% -5%, rgba(37,99,235,.4), transparent 65%),
+      radial-gradient(900px 460px at 90% 0%, rgba(147,51,234,.35), transparent 65%),
+      radial-gradient(700px 500px at 50% 115%, rgba(124,58,237,.3), transparent 65%); }
+  #fx { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+  .wrap { position: relative; z-index: 1; height: 100vh; display: flex; flex-direction: column; padding: 28px 48px 24px; }
+  header { text-align: center; flex: none; }
+  header h1 { font-size: 40px; font-weight: 800; letter-spacing: 4px;
+    background: linear-gradient(90deg, #fde68a, #fbbf24, #fde68a);
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header p { color: #c7d2fe; font-size: 20px; margin-top: 8px; letter-spacing: 2px; }
+  .stage { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; position: relative; }
+  @keyframes cardSwap { from { opacity: 0; transform: translateY(24px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  @keyframes dotsBlink { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
+  .big-card { width: min(1200px, 92%); text-align: center; animation: cardSwap .6s ease both;
+    background: rgba(10,16,64,.55); border: 1px solid rgba(251,191,36,.55);
+    border-radius: 28px; padding: 56px 64px 48px;
+    box-shadow: 0 20px 60px rgba(2,6,32,.5), inset 0 1px 0 rgba(255,255,255,.18);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .big-card .badge { display: inline-block; background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #fff; font-size: 20px; font-weight: 800; letter-spacing: 3px;
+    border-radius: 999px; padding: 8px 22px; }
+  .big-card .quote { font-size: 120px; line-height: .6; color: rgba(251,191,36,.5); font-family: Georgia, serif; display: block; margin-top: 18px; }
+  .big-card .text { font-size: 52px; line-height: 1.5; font-weight: 700; margin-top: 6px; word-break: break-word; }
+  .big-card .who { margin-top: 30px; font-size: 26px; color: #e6e9ff; }
+  .big-card .likes { margin-top: 16px; font-size: 24px; color: #fda4af; }
+  @keyframes revealIn { from { opacity: 0; transform: translateY(18px) scale(.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  .big-card .reveal { margin-top: 26px; display: inline-block; animation: revealIn .5s ease both;
+    background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff;
+    font-size: 30px; font-weight: 800; letter-spacing: 1px; border-radius: 999px; padding: 12px 30px;
+    box-shadow: 0 0 30px rgba(251,191,36,.5); }
+  .big-card .guess { margin-top: 22px; font-size: 24px; color: #c7d2fe; letter-spacing: 2px; }
+  /* 右上角：人气第一 + 干杯角标 */
+  .corner { position: fixed; top: 20px; right: 24px; z-index: 5; text-align: right; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+  .corner .pill { background: rgba(10,16,64,.65); border: 1px solid rgba(255,255,255,.35); color: #fff;
+    border-radius: 999px; padding: 8px 16px; font-size: 16px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .corner .pill b { color: var(--gold); }
+  .corner .pill.hidden { display: none; }
+  /* 霸屏遮罩（与 wall.html 同款，盖在最上层，不拦截点击） */
+  #spotlight { position: fixed; inset: 0; z-index: 60; display: none; pointer-events: none;
+    background: radial-gradient(1000px 600px at 50% 30%, rgba(124,58,237,.55), transparent 70%),
+      linear-gradient(135deg, rgba(5,10,46,.94), rgba(30,27,110,.94) 55%, rgba(59,29,143,.94));
+    align-items: center; justify-content: center; text-align: center; padding: 40px; }
+  #spotlight.show { display: flex; }
+  @keyframes spotIn { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
+  #spotlight .inner { animation: spotIn .4s ease both; max-width: 1300px; }
+  #spotlight .badge { display: inline-block; background: linear-gradient(135deg, #f59e0b, #d97706);
+    font-size: 24px; font-weight: 800; letter-spacing: 4px; border-radius: 999px; padding: 10px 26px; }
+  #spotlight .text { font-size: 64px; line-height: 1.4; font-weight: 800; margin-top: 28px; word-break: break-word; }
+  #spotlight .who { font-size: 30px; color: #e6e9ff; margin-top: 26px; }
+  #spotlight .likes { font-size: 28px; color: #fda4af; margin-top: 12px; }
+  #spotlight .count { margin-top: 30px; }
+  #spotlight .count b { font-size: 44px; color: var(--gold); font-variant-numeric: tabular-nums; }
+  #spotlight .bar { height: 14px; border-radius: 999px; background: rgba(255,255,255,.18); margin-top: 12px; overflow: hidden; }
+  #spotlight .bar i { display: block; height: 100%; background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+  .empty { text-align: center; }
+  .empty .big { font-size: 90px; display: block; }
+  .empty p { font-size: 34px; color: #e6e9ff; margin-top: 18px; letter-spacing: 2px; }
+  .empty .dots span { display: inline-block; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--gold); margin: 26px 7px 0; animation: dotsBlink 1.4s infinite; }
+  .empty .dots span:nth-child(2) { animation-delay: .2s; }
+  .empty .dots span:nth-child(3) { animation-delay: .4s; }
+  .nav-btn { position: absolute; top: 50%; transform: translateY(-50%); z-index: 5;
+    width: 64px; height: 64px; border-radius: 50%; border: 1px solid rgba(255,255,255,.45);
+    background: rgba(10,16,64,.6); color: #fff; font-size: 30px; cursor: pointer;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .nav-btn:active { background: rgba(124,58,237,.6); }
+  #prevBtn { left: 8px; }
+  #nextBtn { right: 8px; }
+  .bottom { flex: none; margin-top: 18px; }
+  .dots-row { display: flex; justify-content: center; gap: 10px; margin-bottom: 14px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: rgba(255,255,255,.3);
+    border: 0; cursor: pointer; padding: 0; }
+  .dot.active { background: var(--gold); transform: scale(1.25); }
+  .strip { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  .strip::-webkit-scrollbar { display: none; }
+  .thumb { flex: none; width: 300px; text-align: left; cursor: pointer; font-family: inherit;
+    background: rgba(10,16,64,.55); border: 1px solid rgba(255,255,255,.28); color: #fff;
+    border-radius: 14px; padding: 14px 16px; }
+  .thumb.active { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(251,191,36,.5); }
+  .thumb .t-text { font-size: 17px; line-height: 1.5; overflow: hidden; display: -webkit-box;
+    -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .thumb .t-who { font-size: 14px; color: #a5b4fc; margin-top: 8px; }
+  .thumb .t-who b { color: #fff; }
+  .footer { flex: none; text-align: center; color: #9aa5d6; font-size: 14px; margin-top: 14px; }
+  .netbar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50;
+    display: none; background: rgba(220,38,38,.92); padding: 10px 20px; border-radius: 999px; font-size: 16px; }
+  .netbar.show { display: block; }
+</style>
+</head>
+<body>
+<canvas id="fx"></canvas>
+<div id="spotlight"><div class="inner">
+  <span class="badge">🌟 精选霸屏</span>
+  <div class="text" id="spotText"></div>
+  <div class="who" id="spotWho"></div>
+  <div class="likes" id="spotLikes"></div>
+  <div class="count"><b id="spotSec">10</b> 秒</div>
+  <div class="bar"><i id="spotBar"></i></div>
+</div></div>
+<div class="corner">
+  <span class="pill hidden" id="top1Pill">🥇 人气第一：<b id="top1Name"></b> ❤️ <span id="top1Likes"></span></span>
+  <span class="pill" id="cheersPill">🥂 已有 <b id="cheersCount">0</b> 人干杯</span>
+</div>
+<div class="wrap">
+  <header>
+    <h1 id="pageTitle">✨ 精选留言</h1>
+    <p>2027年经销商大会 · 答谢晚宴&nbsp;&nbsp;2027/01/15 晚&nbsp;&nbsp;中国·深圳</p>
+  </header>
+  <div class="stage" id="stage">
+    <button class="nav-btn" id="prevBtn" type="button" aria-label="上一条">‹</button>
+    <div id="cardHost" style="width:100%;display:flex;justify-content:center"></div>
+    <button class="nav-btn" id="nextBtn" type="button" aria-label="下一条">›</button>
+  </div>
+  <div class="bottom">
+    <div class="dots-row" id="dotsRow"></div>
+    <div class="strip" id="strip"></div>
+  </div>
+  <p class="footer">升维布局 · 降维制胜 · 主持人在后台点“精选”，留言即登上本屏</p>
+</div>
+<div class="netbar" id="netbar">网络较慢，正在重连…</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+
+  var S = {
+    featured: [], idx: 0, lastEffectId: 0,
+    inFlight: false, lastOk: Date.now(),
+    signature: "", rotateTimer: null, lastUserNav: 0,
+    truthMode: 0, revealId: null,
+  };
+  var ROTATE_MS = 10000;
+
+  function signatureOf(list) {
+    // 签名含环节模式 + 揭晓 id：切真心话 / 揭晓身份时也要重渲染（只点赞变时不重建）
+    return (S.truthMode ? "T1|" : "T0|") + (S.revealId || "") + "|" +
+      JSON.stringify(list.map(function (m) { return [m.id, m.likes, m.revealed || 0]; }));
+  }
+
+  // ---------- 特效画布（与 wall.html 同款粒子系统，上限 120 个） ----------
+  var canvas = $("fx"), ctx = canvas.getContext("2d");
+  var particles = [];
+  var MAX_PARTICLES = 120;
+  function resizeCanvas() { canvas.width = innerWidth; canvas.height = innerHeight; }
+  window.addEventListener("resize", resizeCanvas);
+  resizeCanvas();
+  function burst(type, count) {
+    var n = Math.min(count || 20, 40);
+    var ch = type === "flower" ? "🌸" : type === "applause" ? "👏" : "❤️";
+    for (var i = 0; i < n; i++) {
+      if (particles.length >= MAX_PARTICLES) particles.shift();
+      particles.push({ ch: ch, x: Math.random() * canvas.width, y: canvas.height + 30,
+        vx: (Math.random() - 0.5) * 1.2, vy: -(2 + Math.random() * 3),
+        life: 1, decay: 0.004 + Math.random() * 0.004,
+        size: 26 + Math.random() * 26, sway: Math.random() * Math.PI * 2 });
+    }
+  }
+  function fxLoop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (var i = particles.length - 1; i >= 0; i--) {
+      var p = particles[i];
+      p.life -= p.decay;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      p.sway += 0.03;
+      p.x += p.vx + Math.sin(p.sway) * 0.6;
+      p.y += p.vy;
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.5));
+      ctx.font = p.size + "px sans-serif";
+      ctx.fillText(p.ch, p.x, p.y);
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(fxLoop);
+  }
+  requestAnimationFrame(fxLoop);
+
+  // ---------- 渲染：只有精选列表签名变化时才重建；点赞数只原地更新 ----------
+  function render() {
+    var host = $("cardHost");
+    var dots = $("dotsRow");
+    var strip = $("strip");
+    // 真心话模式：标题换掉，只轮播匿名精选
+    $("pageTitle").textContent = S.truthMode ? "🎭 匿名真心话 · 猜猜是谁写的？" : "✨ 精选留言";
+    if (!S.featured.length) {
+      host.innerHTML = '<div class="empty"><span class="big">' + (S.truthMode ? "🎭" : "✨") + "</span><p>" +
+        (S.truthMode ? "主持人正在挑选匿名真心话…" : "主持人正在精选精彩留言…") + "</p>" +
+        '<div class="dots"><span></span><span></span><span></span></div></div>';
+      dots.innerHTML = "";
+      strip.innerHTML = "";
+      return;
+    }
+    if (S.idx >= S.featured.length) S.idx = 0;
+    var m = S.featured[S.idx];
+    // 匿名留言只显示 displayName（花名或“匿名嘉宾”），看不到实名；
+    // 被揭晓的那张卡：滑入“原来是 XXX！”（只用真实姓名，不用花名）
+    var extra = "";
+    if (m.revealed) {
+      extra = '<div class="reveal">🎉 原来是 ' + esc(m.name) + "！</div>";
+    } else if (S.truthMode) {
+      extra = '<div class="guess">🎭 猜猜是谁写的？</div>';
+    }
+    host.innerHTML =
+      '<div class="big-card">' +
+        '<span class="badge">' + (S.truthMode ? "🎭 匿名真心话" : "✨ 精选留言") + "</span>" +
+        '<span class="quote">“</span>' +
+        '<div class="text">' + esc(m.content) + "</div>" +
+        '<div class="who">—— ' + esc(m.displayName || m.name) + "</div>" +
+        '<div class="likes">❤️ <span id="bigLikes">' + (m.likes || 0) + "</span></div>" +
+        extra +
+      "</div>";
+    dots.innerHTML = S.featured.map(function (_, i) {
+      return '<button type="button" class="dot' + (i === S.idx ? " active" : "") + '" data-i="' + i + '" aria-label="第 ' + (i + 1) + " 条\"></button>";
+    }).join("");
+    strip.innerHTML = S.featured.map(function (x, i) {
+      return '<button type="button" class="thumb' + (i === S.idx ? " active" : "") + '" data-i="' + i + '">' +
+        '<div class="t-text">' + esc(x.content) + "</div>" +
+        '<div class="t-who"><b>' + esc(x.displayName || x.name) + "</b>" +
+        (x.revealed ? " · 🎉 已揭晓：" + esc(x.name) : "") + " · ❤️ " + (x.likes || 0) + "</div>" +
+      "</button>";
+    }).join("");
+  }
+  function updateLikesInPlace() {
+    // 只有点赞数变了：不重建卡片，只改数字
+    var m = S.featured[S.idx];
+    if (!m) return;
+    var big = $("bigLikes");
+    if (big) big.textContent = m.likes || 0;
+    var thumbs = document.querySelectorAll(".thumb .t-who");
+    S.featured.forEach(function (x, i) {
+      if (thumbs[i]) {
+        thumbs[i].innerHTML = "<b>" + esc(x.displayName || x.name) + "</b>" +
+          (x.revealed ? " · 🎉 已揭晓：" + esc(x.name) : "") + " · ❤️ " + (x.likes || 0);
+      }
+    });
+  }
+
+  // ---------- 霸屏遮罩：轮询返回 spotlight 就显示，返回 null 就收起 ----------
+  var spotId = null, spotTimer = null;
+  function showSpotlight(sp) {
+    if (!sp) { hideSpotlight(); return; }
+    if (sp.id !== spotId) {
+      spotId = sp.id;
+      $("spotText").textContent = sp.content;
+      $("spotWho").textContent = "—— " + (sp.displayName || sp.name);
+      $("spotLikes").textContent = "❤️ " + (sp.likes || 0);
+      $("spotlight").classList.add("show");
+    }
+    clearInterval(spotTimer);
+    var tick = function () {
+      var left = Math.max(0, Math.ceil((sp.until - Date.now()) / 1000));
+      $("spotSec").textContent = left;
+      $("spotBar").style.width = (left / 10 * 100) + "%";
+      if (left <= 0) hideSpotlight();
+    };
+    tick();
+    spotTimer = setInterval(tick, 100);
+  }
+  function hideSpotlight() {
+    spotId = null;
+    clearInterval(spotTimer);
+    $("spotlight").classList.remove("show");
+  }
+  function goTo(i, user) {
+    if (!S.featured.length) return;
+    S.idx = (i + S.featured.length) % S.featured.length;
+    if (user) S.lastUserNav = Date.now();
+    render();
+    restartRotate();
+  }
+  function restartRotate() {
+    clearTimeout(S.rotateTimer);
+    S.rotateTimer = setTimeout(function () {
+      // 手动切过 30 秒内不自动轮换，免得打断主持人讲解
+      if (Date.now() - S.lastUserNav < 30000) { restartRotate(); return; }
+      goTo(S.idx + 1, false);
+    }, ROTATE_MS);
+  }
+  $("prevBtn").addEventListener("click", function () { goTo(S.idx - 1, true); });
+  $("nextBtn").addEventListener("click", function () { goTo(S.idx + 1, true); });
+  $("dotsRow").addEventListener("click", function (ev) {
+    var t = ev.target;
+    if (t && t.getAttribute("data-i") != null) goTo(Number(t.getAttribute("data-i")), true);
+  });
+  $("strip").addEventListener("click", function (ev) {
+    var t = ev.target;
+    while (t && !t.classList.contains("thumb")) t = t.parentElement;
+    if (t && t.getAttribute("data-i") != null) goTo(Number(t.getAttribute("data-i")), true);
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "ArrowLeft") goTo(S.idx - 1, true);
+    if (ev.key === "ArrowRight") goTo(S.idx + 1, true);
+  });
+
+  // ---------- 轻量 fetch（8 秒超时） ----------
+  function fetchJSON(url, timeoutMs) {
+    var ctrl = null, timer = null;
+    try { ctrl = new AbortController(); } catch (e) {}
+    var p = fetch(url, ctrl ? { signal: ctrl.signal } : {});
+    if (ctrl) {
+      timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeoutMs || 8000);
+      p = p.then(function (r) { clearTimeout(timer); return r; }, function (e) { clearTimeout(timer); throw e; });
+    }
+    return p.then(function (r) { return r.json(); });
+  }
+
+  // ---------- 轮询：精选列表 + 特效，回包后再约下一轮 ----------
+  function pollTick() {
+    if (S.inFlight) { setTimeout(pollTick, 3000); return; }
+    S.inFlight = true;
+    Promise.all([
+      fetchJSON("/api/featured", 8000).catch(function () { return null; }),
+      fetchJSON("/api/wall?lite=1&effectsSince=" + S.lastEffectId, 8000).catch(function () { return null; }),
+    ]).then(function (res) {
+      S.inFlight = false;
+      var feat = res[0], wall = res[1];
+      if (feat && feat.ok) {
+        S.lastOk = Date.now();
+        $("netbar").classList.remove("show");
+        // 环节模式 / 揭晓 id 变了也要重渲染（签名里含这两项）
+        var prevTruth = S.truthMode;
+        var prevSet = JSON.stringify(S.featured.map(function (m) { return [m.id, m.revealed || 0]; }));
+        S.truthMode = feat.truthMode === 1 ? 1 : 0;
+        S.revealId = feat.revealId || null;
+        var list = feat.featured || [];
+        var sig = signatureOf(list);
+        var prevIds = S.featured.map(function (m) { return m.id; });
+        if (sig !== S.signature) {
+          // 只有点赞数变了：原地改数字；id、揭晓状态、环节模式任一变了：重建卡片
+          var onlyLikesChanged = S.signature && prevTruth === S.truthMode &&
+            JSON.stringify(list.map(function (m) { return [m.id, m.revealed || 0]; })) === prevSet;
+          S.featured = list;
+          S.signature = sig;
+          if (onlyLikesChanged) updateLikesInPlace();
+          else {
+            // 新精选出现：撒花 + 点赞雨庆祝
+            var isNew = list.some(function (m) { return prevIds.indexOf(m.id) < 0; });
+            render();
+            if (isNew && prevIds.length) { burst("flower", 30); burst("heart", 20); }
+          }
+          restartRotate();
+        }
+      }
+      if (wall && wall.ok) {
+        // 右上角：人气第一 + 干杯数
+        var top1 = (wall.topLiked || [])[0];
+        if (top1 && (top1.likes || 0) > 0) {
+          $("top1Pill").classList.remove("hidden");
+          $("top1Name").textContent = top1.displayName || top1.name;
+          $("top1Likes").textContent = top1.likes;
+        } else {
+          $("top1Pill").classList.add("hidden");
+        }
+        if (wall.totals && wall.totals.totalCheers != null) {
+          $("cheersCount").textContent = wall.totals.totalCheers;
+        }
+        showSpotlight(wall.spotlight || null);
+        (wall.effects || []).forEach(function (e) {
+          if (e.id > S.lastEffectId) S.lastEffectId = e.id;
+          if (e.type === "firework") { burst("heart", 15); burst("flower", 15); }
+          else burst(e.type, e.count);
+        });
+      }
+      setTimeout(pollTick, 3000);
+    }).catch(function () {
+      S.inFlight = false;
+      setTimeout(pollTick, 3000);
+    });
+  }
+  setInterval(function () {
+    if (Date.now() - S.lastOk > 10000) $("netbar").classList.add("show");
+  }, 500);
+  render();
+  restartRotate();
+  pollTick();
+})();
+</script>
+</body>
+</html>

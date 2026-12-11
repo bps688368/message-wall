@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>留言墙管理后台</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root { --gold: #fbbf24; --grad: linear-gradient(135deg, #2563eb 0%, #6d28d9 55%, #9333ea 100%); }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(180deg, #050a2e 0%, #0b1160 38%, #1e1b6e 62%, #3b1d8f 100%);
+    background-attachment: fixed; color: #fff; min-height: 100vh; }
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(700px 340px at 12% -5%, rgba(37,99,235,.4), transparent 65%),
+      radial-gradient(700px 380px at 88% 0%, rgba(147,51,234,.35), transparent 65%); }
+  main { position: relative; z-index: 1; max-width: 960px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 24px; text-align: center; letter-spacing: 2px; }
+  .sub { text-align: center; color: #c7d2fe; font-size: 13px; margin-top: 6px; }
+  .card { background: rgba(10,16,64,.55); border: 1px solid rgba(255,255,255,.28);
+    border-radius: 18px; padding: 20px 18px; margin-top: 14px;
+    box-shadow: 0 10px 30px rgba(2,6,32,.45), inset 0 1px 0 rgba(255,255,255,.18);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .card h2 { font-size: 17px; margin-bottom: 10px; }
+  label.f { display: block; font-size: 14px; font-weight: 600; margin: 12px 0 6px; color: #dbe4ff; }
+  input[type=password] { width: 100%; padding: 13px 12px; font-size: 16px; font-family: inherit;
+    border: 1.5px solid rgba(255,255,255,.35); border-radius: 12px;
+    background: rgba(255,255,255,.08); color: #fff; }
+  input[type=password]:focus { outline: none; border-color: #a78bfa; box-shadow: 0 0 0 3px rgba(124,58,237,.4); }
+  .btn { display: inline-block; padding: 12px 20px; background: var(--grad); color: #fff;
+    border: 1px solid rgba(255,255,255,.45); border-radius: 12px; font-size: 15px; font-weight: 700;
+    cursor: pointer; box-shadow: 0 6px 18px rgba(80,40,220,.4); font-family: inherit; text-decoration: none; }
+  .btn:disabled { background: rgba(255,255,255,.14); color: #9aa5d6; box-shadow: none; }
+  .btn.ghost { background: rgba(255,255,255,.14); box-shadow: none; }
+  .btn.danger { background: linear-gradient(135deg, #dc2626, #b91c1c); box-shadow: 0 6px 18px rgba(220,38,38,.3); }
+  .btn.small { padding: 7px 12px; font-size: 13px; border-radius: 9px; margin: 2px 3px 2px 0; }
+  .btn.gold { background: linear-gradient(135deg, #f59e0b, #d97706); box-shadow: 0 6px 18px rgba(245,158,11,.35); }
+  .err { color: #fca5a5; font-size: 14px; margin-top: 10px; min-height: 18px; }
+  .okmsg { color: #86efac; font-size: 14px; margin-top: 10px; min-height: 18px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 10px; }
+  .stat { flex: 1 1 120px; text-align: center; background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.2); border-radius: 12px; padding: 12px 6px; }
+  .stat b { display: block; font-size: 28px; color: var(--gold); font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 13px; color: #c7d2fe; }
+  .fx-row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .fx-row .btn { flex: 1 1 130px; font-size: 16px; }
+  .links { display: flex; flex-wrap: wrap; gap: 10px; }
+  .row { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.2);
+    border-radius: 12px; padding: 13px 14px; margin-top: 10px; }
+  .row.featured { border-color: rgba(251,191,36,.75); box-shadow: 0 0 0 1px rgba(251,191,36,.35); }
+  .row.hidden-msg { opacity: .55; }
+  .row .meta { font-size: 13px; color: #c7d2fe; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .row .txt { font-size: 16px; line-height: 1.6; margin-top: 6px; word-break: break-word; }
+  .row .ops { margin-top: 10px; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 8px; }
+  .badge.gold { background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; }
+  .badge.grey { background: rgba(255,255,255,.2); color: #e6e9ff; }
+  .badge.anon { background: rgba(167,139,250,.4); border: 1px solid #a78bfa; color: #ede9fe; }
+  .warn { background: rgba(220,38,38,.18); border: 1px solid rgba(252,165,165,.5);
+    border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.7; color: #fecaca; margin-top: 12px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .toolbar .spacer { flex: 1; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>💬 留言墙管理后台</h1>
+  <p class="sub">2027年经销商大会 · 答谢晚宴 2027/01/15 晚 中国·深圳</p>
+
+  <!-- 登录 -->
+  <section class="card" id="loginCard">
+    <h2>🔐 管理员登录</h2>
+    <label class="f" for="pwInput">管理员口令</label>
+    <input type="password" id="pwInput" placeholder="请输入 ADMIN_PASSWORD" autocomplete="current-password">
+    <div style="margin-top:14px"><button class="btn" type="button" id="loginBtn">登录</button></div>
+    <div class="err" id="loginErr"></div>
+    <p class="sub" style="text-align:left;margin-top:10px">口令只存在本次会话的浏览器里（sessionStorage），关闭页面即清除，不会写进任何文件。</p>
+  </section>
+
+  <!-- 后台 -->
+  <section id="dashView" class="hidden">
+    <div class="card">
+      <h2>📊 实时数据</h2>
+      <div class="stats">
+        <div class="stat"><b id="stMsg">0</b><span>留言总数</span></div>
+        <div class="stat"><b id="stLikes">0</b><span>总点赞</span></div>
+        <div class="stat"><b id="stHearts">0</b><span>点赞雨 ❤️</span></div>
+        <div class="stat"><b id="stFlowers">0</b><span>撒花 🌸</span></div>
+        <div class="stat"><b id="stCheers">0</b><span>干杯 🥂</span></div>
+        <div class="stat"><b id="stFeat">0</b><span>已精选</span></div>
+        <div class="stat"><b id="stHidden">0</b><span>已隐藏</span></div>
+      </div>
+      <div class="toolbar" style="margin-top:14px">
+        <a class="btn ghost" href="wall.html" target="_blank">打开留言墙投屏 ↗</a>
+        <a class="btn ghost" href="featured.html" target="_blank">打开精选大屏 ↗</a>
+        <span class="spacer"></span>
+        <button class="btn ghost" type="button" id="logoutBtn">退出登录</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🎭 真心话环节</h2>
+      <p class="sub" style="text-align:left">开启后，精选大屏只轮播<b>匿名</b>精选留言，标题变成“匿名真心话 · 猜猜是谁写的？”；点某条匿名精选留言的“揭晓身份”，大屏上那张卡会滑出真实姓名。关闭环节自动取消揭晓。</p>
+      <div class="toolbar" style="margin-top:12px">
+        <button class="btn gold" type="button" id="truthBtn">开启真心话环节</button>
+        <span class="sub" id="truthState" style="text-align:left">当前：未开启（精选大屏正常轮播全部精选留言）</span>
+      </div>
+      <div class="okmsg" id="truthOk"></div>
+    </div>
+
+    <div class="card">
+      <h2>🎉 全场特效（点一下，两块大屏立刻飘特效）</h2>
+      <div class="fx-row">
+        <button class="btn" type="button" data-fx="heart">❤️ 点赞雨</button>
+        <button class="btn" type="button" data-fx="flower">🌸 撒花</button>
+        <button class="btn" type="button" data-fx="applause">👏 鼓掌</button>
+        <button class="btn" type="button" data-fx="firework">🎆 烟花</button>
+      </div>
+      <div class="okmsg" id="fxOk"></div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <h2 style="margin:0">📝 留言管理（最新在前）</h2>
+        <span class="spacer"></span>
+        <button class="btn ghost" type="button" id="refreshBtn">刷新</button>
+        <button class="btn" type="button" id="exportBtn">导出 CSV</button>
+        <button class="btn danger" type="button" id="clearBtn">清空全部</button>
+      </div>
+      <div class="warn">⚠️ “清空全部”会删除所有留言和特效、计数归零，且无法恢复。请只在晚宴开始前（清测试数据）或结束后使用。导出 CSV 请在清空前完成。</div>
+      <div class="err" id="dashErr"></div>
+      <div id="msgList"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function fmtTime(ts) {
+    var d = new Date(ts);
+    var p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  var pw = "";
+  try { pw = sessionStorage.getItem("wall_admin_pw") || ""; } catch (e) {}
+  var S = { inFlight: false, signature: "", timer: null, heartbeat: null, lastOk: Date.now(), truthMode: 0, revealId: null };
+
+  function headers() { return { "content-type": "application/json", "x-admin-password": pw }; }
+  function fetchJSON(url, opts, timeoutMs) {
+    var ctrl = null, timer = null;
+    try { ctrl = new AbortController(); } catch (e) {}
+    var p = fetch(url, Object.assign({}, opts || {}, ctrl ? { signal: ctrl.signal } : {}));
+    if (ctrl) {
+      timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeoutMs || 8000);
+      p = p.then(function (r) { clearTimeout(timer); return r; }, function (e) { clearTimeout(timer); throw e; });
+    }
+    return p.then(function (r) { return r.json().catch(function () { return null; }); });
+  }
+  function needLogin() {
+    $("dashView").classList.add("hidden");
+    $("loginCard").classList.remove("hidden");
+  }
+
+  // ---------- 登录 ----------
+  function doLogin(p) {
+    pw = p;
+    fetchJSON("/api/admin/dashboard", { headers: { "x-admin-password": pw } }, 8000).then(function (d) {
+      if (!d || !d.ok) {
+        $("loginErr").textContent = (d && d.error) || "登录失败，请检查口令或网络。";
+        return;
+      }
+      try { sessionStorage.setItem("wall_admin_pw", pw); } catch (e) {}
+      $("loginErr").textContent = "";
+      $("loginCard").classList.add("hidden");
+      $("dashView").classList.remove("hidden");
+      applyDashboard(d);
+      startPoll();
+    }).catch(function () { $("loginErr").textContent = "网络异常，登录失败。"; });
+  }
+  $("loginBtn").addEventListener("click", function () {
+    var p = $("pwInput").value;
+    if (!p) { $("loginErr").textContent = "请输入管理员口令。"; return; }
+    doLogin(p);
+  });
+  $("pwInput").addEventListener("keydown", function (ev) { if (ev.key === "Enter") $("loginBtn").click(); });
+  $("logoutBtn").addEventListener("click", function () {
+    try { sessionStorage.removeItem("wall_admin_pw"); } catch (e) {}
+    pw = "";
+    clearTimeout(S.timer);
+    needLogin();
+  });
+
+  // ---------- 渲染：签名不变不重建（签名含环节状态，开关变化也重建按钮） ----------
+  function signatureOf(d) {
+    return (d.truthMode ? "T1|" : "T0|") + (d.revealId || "") + "|" + (d.spotlightId || "") + "|" +
+      JSON.stringify((d.messages || []).map(function (m) { return [m.id, m.featured, m.hidden, m.likes, m.content, m.anonymous, m.nickname]; }));
+  }
+  function applyDashboard(d) {
+    if (d.stats) {
+      $("stMsg").textContent = d.stats.total;
+      $("stLikes").textContent = d.stats.likes;
+      $("stHearts").textContent = d.stats.hearts;
+      $("stFlowers").textContent = d.stats.flowers;
+      $("stCheers").textContent = d.stats.totalCheers || 0;
+      $("stFeat").textContent = d.stats.featured;
+      $("stHidden").textContent = d.stats.hidden;
+    }
+    // 真心话开关状态（每轮都刷新，不依赖列表签名）
+    S.truthMode = d.truthMode === 1 ? 1 : 0;
+    S.revealId = d.revealId || null;
+    $("truthBtn").textContent = S.truthMode ? "关闭真心话环节" : "开启真心话环节";
+    $("truthState").textContent = S.truthMode
+      ? "当前：已开启 🎭 精选大屏只轮播匿名留言" + (S.revealId ? " · 正在揭晓第 " + S.revealId + " 条" : "")
+      : "当前：未开启（精选大屏正常轮播全部精选留言）";
+    var list = d.messages || [];
+    var sig = signatureOf(d);
+    if (sig === S.signature) return; // 没变化：不重建列表
+    S.signature = sig;
+    var host = $("msgList");
+    host.innerHTML = "";
+    if (!list.length) {
+      host.innerHTML = '<p class="sub" style="margin-top:12px">还没有留言，晚宴开始后大家扫码发送的留言会出现在这里。</p>';
+      return;
+    }
+    list.forEach(function (m) {
+      var div = document.createElement("div");
+      div.className = "row" + (m.featured ? " featured" : "") + (m.hidden ? " hidden-msg" : "");
+      div.setAttribute("data-id", m.id);
+      // 管理员看得到实名：姓名 + 花名 + 匿名徽标 + 观众看到的显示名
+      var seen = "观众看到：" + esc(m.displayName || m.name);
+      div.innerHTML =
+        '<div class="meta"><b>' + esc(m.name) + "</b>" +
+        (m.nickname ? '<span>花名“' + esc(m.nickname) + "”</span>" : "") +
+        (m.anonymous ? '<span class="badge anon">匿名发布</span>' : "") +
+        (m.featured ? '<span class="badge gold">✨ 已精选</span>' : "") +
+        (m.hidden ? '<span class="badge grey">已隐藏</span>' : "") +
+        "<span>❤️ " + (m.likes || 0) + "</span><span>" + fmtTime(m.createdAt) + "</span></div>" +
+        '<div class="txt">' + esc(m.content) + "</div>" +
+        '<div class="meta" style="margin-top:6px"><span>' + seen + "</span></div>" +
+        '<div class="ops">' +
+          '<button type="button" class="btn small ' + (m.featured ? "ghost" : "gold") + '" data-op="feature" data-id="' + m.id + '" data-v="' + (m.featured ? 0 : 1) + '">' + (m.featured ? "取消精选" : "⭐ 精选") + "</button>" +
+          '<button type="button" class="btn small ghost" data-op="hide" data-id="' + m.id + '" data-v="' + (m.hidden ? 0 : 1) + '">' + (m.hidden ? "恢复显示" : "隐藏") + "</button>" +
+          (m.hidden ? "" : '<button type="button" class="btn small" data-op="spotlight" data-id="' + m.id + '">🌟 霸屏 10 秒</button>') +
+          (m.anonymous && m.featured && !m.hidden
+            ? '<button type="button" class="btn small gold" data-op="reveal" data-id="' + m.id + '" data-v="' + (S.revealId === m.id ? 0 : 1) + '">' + (S.revealId === m.id ? "隐藏身份" : "🎭 揭晓身份") + "</button>"
+            : "") +
+          '<button type="button" class="btn small danger" data-op="delete" data-id="' + m.id + '">删除</button>' +
+        "</div>";
+      host.appendChild(div);
+    });
+  }
+
+  // ---------- 列表操作（事件委托） ----------
+  $("msgList").addEventListener("click", function (ev) {
+    var t = ev.target;
+    if (!t || !t.getAttribute("data-op")) return;
+    var op = t.getAttribute("data-op");
+    var id = Number(t.getAttribute("data-id"));
+    if (op === "delete") {
+      if (!confirm("确定删除这条留言吗？删除后无法恢复。")) return;
+      fetchJSON("/api/admin/message?id=" + id, { method: "DELETE", headers: headers() }).then(function (d) {
+        if (d && d.ok) { S.signature = ""; pollNow(); }
+        else $("dashErr").textContent = (d && d.error) || "删除失败。";
+      }).catch(function () { $("dashErr").textContent = "网络异常，删除失败。"; });
+      return;
+    }
+    var url, body;
+    if (op === "feature") { url = "/api/admin/feature"; body = { id: id, featured: Number(t.getAttribute("data-v")) }; }
+    else if (op === "hide") { url = "/api/admin/hide"; body = { id: id, hidden: Number(t.getAttribute("data-v")) }; }
+    else if (op === "reveal") { url = "/api/admin/reveal"; body = { id: id, reveal: Number(t.getAttribute("data-v")) }; }
+    else if (op === "spotlight") {
+      if (!confirm("把这条留言霸屏 10 秒？两块大屏会全屏展示它。")) return;
+      url = "/api/admin/spotlight"; body = { id: id };
+    } else return;
+    t.disabled = true;
+    fetchJSON(url, { method: "POST", headers: headers(), body: JSON.stringify(body) }).then(function (d) {
+      if (d && d.ok) { S.signature = ""; pollNow(); }
+      else { $("dashErr").textContent = (d && d.error) || "操作失败。"; t.disabled = false; }
+    }).catch(function () { $("dashErr").textContent = "网络异常，操作失败。"; t.disabled = false; });
+  });
+
+  // ---------- 真心话环节开关 ----------
+  $("truthBtn").addEventListener("click", function () {
+    var on = S.truthMode ? 0 : 1;
+    $("truthBtn").disabled = true;
+    fetchJSON("/api/admin/truth", { method: "POST", headers: headers(), body: JSON.stringify({ on: on }) }).then(function (d) {
+      $("truthBtn").disabled = false;
+      if (d && d.ok) {
+        $("truthOk").textContent = on ? "已开启 ✓ 精选大屏正在轮播匿名真心话" : "已关闭 ✓ 精选大屏恢复正常轮播";
+        S.signature = ""; pollNow();
+      } else $("dashErr").textContent = (d && d.error) || "操作失败。";
+    }).catch(function () { $("truthBtn").disabled = false; $("dashErr").textContent = "网络异常，操作失败。"; });
+  });
+
+  // ---------- 全场特效 ----------
+  document.querySelectorAll("[data-fx]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      btn.disabled = true;
+      fetchJSON("/api/admin/effect", {
+        method: "POST", headers: headers(),
+        body: JSON.stringify({ type: btn.getAttribute("data-fx"), count: 30 }),
+      }).then(function (d) {
+        btn.disabled = false;
+        if (d && d.ok) { $("fxOk").textContent = "已发送 ✓ 两块大屏正在飘特效"; pollNow(); }
+        else $("dashErr").textContent = (d && d.error) || "发送失败。";
+      }).catch(function () { btn.disabled = false; $("dashErr").textContent = "网络异常，发送失败。"; });
+    });
+  });
+
+  // ---------- 导出 / 清空 ----------
+  $("exportBtn").addEventListener("click", function () {
+    fetch("/api/admin/export.csv", { headers: { "x-admin-password": pw } }).then(function (r) {
+      if (!r.ok) { $("dashErr").textContent = "导出失败（" + r.status + "），请检查口令。"; return null; }
+      return r.blob();
+    }).then(function (blob) {
+      if (!blob) return;
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "message-wall-export.csv";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    }).catch(function () { $("dashErr").textContent = "网络异常，导出失败。"; });
+  });
+  $("clearBtn").addEventListener("click", function () {
+    if (!confirm("确定要清空全部留言和特效吗？计数会归零，且无法恢复。")) return;
+    if (!confirm("再确认一次：真的清空全部吗？请先确认已经导出 CSV。")) return;
+    fetchJSON("/api/admin/clear", { method: "POST", headers: headers() }).then(function (d) {
+      if (d && d.ok) { S.signature = ""; pollNow(); alert("已清空全部。"); }
+      else $("dashErr").textContent = (d && d.error) || "清空失败。";
+    }).catch(function () { $("dashErr").textContent = "网络异常，清空失败。"; });
+  });
+  $("refreshBtn").addEventListener("click", function () { S.signature = ""; pollNow(); });
+
+  // ---------- 轮询：回包后再约下一轮，每 5 秒 ----------
+  function pollTick() {
+    if (S.inFlight) { schedulePoll(5000); return; }
+    S.inFlight = true;
+    fetchJSON("/api/admin/dashboard", { headers: { "x-admin-password": pw } }, 8000).then(function (d) {
+      S.inFlight = false;
+      if (!d || !d.ok) {
+        if (d && d.error && d.error.indexOf("口令") >= 0) needLogin();
+        schedulePoll(5000);
+        return;
+      }
+      S.lastOk = Date.now();
+      applyDashboard(d);
+      schedulePoll(5000);
+    }).catch(function () {
+      S.inFlight = false;
+      schedulePoll(5000);
+    });
+  }
+  function schedulePoll(ms) { clearTimeout(S.timer); S.timer = setTimeout(pollTick, ms); }
+  function pollNow() { clearTimeout(S.timer); pollTick(); }
+  function startPoll() { pollNow(); }
+
+  if (pw) doLogin(pw);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>互动留言墙 · 投屏</title>
+<!--
+  投屏页 1：留言滚动墙（只在晚宴控台电脑上打开，不要发到参会群里）
+  二维码：请用手机扫码工具把本页的部署地址（例如 https://你的域名.pages.dev/）
+  生成二维码图片，保存为 public/qr.png 再重新部署；没放 qr.png 时只显示文字提示，
+  不影响留言滚动。
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --kv-navy: #050a2e; --kv-blue: #141a5e; --kv-violet: #3b1d8f;
+    --gold: #fbbf24;
+  }
+  html, body { height: 100%; overflow: hidden; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(135deg, #050a2e 0%, #0b1160 40%, #1e1b6e 68%, #3b1d8f 100%);
+    color: #fff; }
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(900px 420px at 10% -5%, rgba(37,99,235,.4), transparent 65%),
+      radial-gradient(900px 460px at 90% 0%, rgba(147,51,234,.35), transparent 65%),
+      radial-gradient(700px 500px at 50% 115%, rgba(124,58,237,.3), transparent 65%); }
+  #fx { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+  .wrap { position: relative; z-index: 1; height: 100vh; display: flex; flex-direction: column; padding: 28px 36px 24px; }
+  header { text-align: center; flex: none; }
+  header h1 { font-size: 44px; font-weight: 800; letter-spacing: 4px;
+    background: linear-gradient(90deg, #fde68a, #fbbf24, #fde68a);
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header p { color: #c7d2fe; font-size: 22px; margin-top: 8px; letter-spacing: 2px; }
+  .body { flex: 1; display: flex; gap: 28px; margin-top: 22px; min-height: 0; }
+  /* 左：滚动留言流（约 68%） */
+  .feed-col { flex: 0 0 68%; min-width: 0; display: flex; flex-direction: column; }
+  #feed { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 6px 10px 6px 4px;
+    scrollbar-width: none; -ms-overflow-style: none; scroll-behavior: smooth; }
+  #feed::-webkit-scrollbar { display: none; }
+  @keyframes cardIn { from { opacity: 0; transform: translateY(26px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  .msg { display: flex; gap: 16px; align-items: flex-start;
+    background: rgba(10,16,64,.55); border: 1px solid rgba(255,255,255,.28);
+    border-radius: 18px; padding: 18px 20px; margin-bottom: 14px;
+    box-shadow: 0 10px 30px rgba(2,6,32,.45), inset 0 1px 0 rgba(255,255,255,.18);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    animation: cardIn .45s ease both; }
+  .msg.featured { border-color: rgba(251,191,36,.75); box-shadow: 0 0 0 1px rgba(251,191,36,.35), 0 10px 30px rgba(2,6,32,.45); }
+  .avatar { flex: none; width: 58px; height: 58px; border-radius: 50%; display: flex;
+    align-items: center; justify-content: center; font-size: 26px; font-weight: 800; color: #fff;
+    background: linear-gradient(135deg, #2563eb, #9333ea); border: 2px solid rgba(255,255,255,.5); }
+  .msg-body { flex: 1; min-width: 0; }
+  .msg-meta { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .msg-name { font-size: 20px; font-weight: 700; }
+  .msg-company { font-size: 15px; color: #a5b4fc; }
+  .msg-time { margin-left: auto; font-size: 14px; color: #9aa5d6; font-variant-numeric: tabular-nums; }
+  .msg-text { font-size: 26px; line-height: 1.5; margin-top: 6px; word-break: break-word; }
+  .msg-foot { margin-top: 8px; font-size: 16px; color: #fda4af; }
+  .msg-foot .badge { display: inline-block; background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #fff; font-size: 13px; font-weight: 700; border-radius: 999px; padding: 2px 10px; margin-left: 10px; }
+  .empty { text-align: center; color: #c7d2fe; font-size: 24px; padding: 80px 20px; line-height: 2; }
+  .empty .big { font-size: 60px; display: block; }
+  /* 右：扫码 + 数据面板（约 32%） */
+  .side-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; scrollbar-width: none; }
+  .side-col::-webkit-scrollbar { display: none; }
+  .panel { background: rgba(10,16,64,.55); border: 1px solid rgba(255,255,255,.28);
+    border-radius: 20px; padding: 20px 22px;
+    box-shadow: 0 10px 30px rgba(2,6,32,.45), inset 0 1px 0 rgba(255,255,255,.18);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .qr-box { text-align: center; }
+  .qr-box h2 { font-size: 26px; letter-spacing: 2px; }
+  .qr-box img { width: 170px; height: 170px; margin: 12px auto 8px; display: block;
+    background: #fff; border-radius: 14px; padding: 8px; }
+  .qr-box .url { font-size: 15px; color: #a5b4fc; word-break: break-all; }
+  .qr-box .hint { font-size: 14px; color: #9aa5d6; margin-top: 6px; }
+  .stats { display: flex; text-align: center; }
+  .stat { flex: 1; }
+  .stat + .stat { border-left: 1px solid rgba(255,255,255,.2); }
+  .stat b { display: block; font-size: 40px; color: var(--gold); font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 16px; color: #c7d2fe; }
+  .steps h3 { font-size: 20px; margin-bottom: 10px; }
+  .steps ol { list-style: none; }
+  .steps li { font-size: 17px; line-height: 1.5; padding: 5px 0 5px 38px; position: relative; color: #e6e9ff; }
+  /* 人气榜 TOP 3 */
+  .top3 h3 { font-size: 20px; margin-bottom: 8px; }
+  .top3 .row { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-top: 1px solid rgba(255,255,255,.14); }
+  .top3 .row:first-of-type { border-top: 0; }
+  .top3 .medal { font-size: 22px; flex: none; }
+  .top3 .t-name { font-size: 18px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .top3 .t-snip { font-size: 15px; color: #c7d2fe; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+  .top3 .t-likes { font-size: 17px; color: #fda4af; flex: none; font-variant-numeric: tabular-nums; }
+  .top3 .empty-note { font-size: 15px; color: #9aa5d6; padding: 6px 2px; }
+  /* 干杯计数 */
+  .cheers { text-align: center; }
+  .cheers .big { font-size: 30px; font-weight: 800; }
+  .cheers .big b { color: var(--gold); font-size: 40px; font-variant-numeric: tabular-nums; }
+  @keyframes numPop { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
+  .cheers .big b.pop { display: inline-block; animation: numPop .45s ease; }
+  .cheers .bar { height: 12px; border-radius: 999px; background: rgba(255,255,255,.15); margin-top: 12px; overflow: hidden; }
+  .cheers .bar i { display: block; height: 100%; width: 0; border-radius: 999px;
+    background: linear-gradient(90deg, #f59e0b, #fbbf24); transition: width .6s ease; }
+  .cheers .next { font-size: 14px; color: #c7d2fe; margin-top: 8px; }
+  /* 真心话环节提示 */
+  .truth-pill { display: none; margin-top: 10px; font-size: 18px; color: #ede9fe;
+    background: rgba(124,58,237,.5); border: 1px solid #a78bfa; border-radius: 999px; padding: 6px 18px; }
+  .truth-pill.show { display: inline-block; }
+  /* 霸屏遮罩：盖在最上层，不拦截点击，10 秒后随轮询自动消失 */
+  #spotlight { position: fixed; inset: 0; z-index: 60; display: none; pointer-events: none;
+    background: radial-gradient(1000px 600px at 50% 30%, rgba(124,58,237,.55), transparent 70%),
+      linear-gradient(135deg, rgba(5,10,46,.94), rgba(30,27,110,.94) 55%, rgba(59,29,143,.94));
+    align-items: center; justify-content: center; text-align: center; padding: 40px; }
+  #spotlight.show { display: flex; }
+  @keyframes spotIn { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
+  #spotlight .inner { animation: spotIn .4s ease both; max-width: 1300px; }
+  #spotlight .badge { display: inline-block; background: linear-gradient(135deg, #f59e0b, #d97706);
+    font-size: 24px; font-weight: 800; letter-spacing: 4px; border-radius: 999px; padding: 10px 26px; }
+  #spotlight .text { font-size: 64px; line-height: 1.4; font-weight: 800; margin-top: 28px; word-break: break-word; }
+  #spotlight .who { font-size: 30px; color: #e6e9ff; margin-top: 26px; }
+  #spotlight .likes { font-size: 28px; color: #fda4af; margin-top: 12px; }
+  #spotlight .count { margin-top: 30px; }
+  #spotlight .count b { font-size: 44px; color: var(--gold); font-variant-numeric: tabular-nums; }
+  #spotlight .bar { height: 14px; border-radius: 999px; background: rgba(255,255,255,.18); margin-top: 12px; overflow: hidden; }
+  #spotlight .bar i { display: block; height: 100%; background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+  .steps li::before { content: attr(data-n); position: absolute; left: 0; top: 7px; width: 28px; height: 28px;
+    border-radius: 50%; background: var(--gold); color: #050a2e; font-weight: 800; font-size: 16px;
+    display: flex; align-items: center; justify-content: center; }
+  .netbar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50;
+    display: none; background: rgba(220,38,38,.92); padding: 10px 20px; border-radius: 999px; font-size: 16px; }
+  .netbar.show { display: block; }
+  .footer { flex: none; text-align: center; color: #9aa5d6; font-size: 14px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<canvas id="fx"></canvas>
+<div id="spotlight"><div class="inner">
+  <span class="badge">🌟 精选霸屏</span>
+  <div class="text" id="spotText"></div>
+  <div class="who" id="spotWho"></div>
+  <div class="likes" id="spotLikes"></div>
+  <div class="count"><b id="spotSec">10</b> 秒</div>
+  <div class="bar"><i id="spotBar"></i></div>
+</div></div>
+<div class="wrap">
+  <header>
+    <h1>2027年晶丰明源经销商大会 · 答谢晚宴 互动留言墙</h1>
+    <p>升维布局 · 降维制胜&nbsp;&nbsp;2027/01/15 晚&nbsp;&nbsp;中国·深圳</p>
+    <div><span class="truth-pill" id="truthPill">🎭 匿名真心话环节进行中 · 精选大屏正在轮播匿名留言</span></div>
+  </header>
+  <div class="body">
+    <section class="feed-col">
+      <div id="feed">
+        <div class="empty" id="feedEmpty"><span class="big">💬</span>扫码写下第一句祝福<br>它会出现在这里，和全场一起滚动</div>
+      </div>
+    </section>
+    <aside class="side-col">
+      <div class="panel qr-box">
+        <h2>📱 扫码留言</h2>
+        <!-- 把二维码图片保存为 public/qr.png 后，这里自动显示；没放图片时只显示文字 -->
+        <img id="qrImg" src="qr.png" alt="扫码进入留言页" onerror="this.style.display='none';document.getElementById('qrHint').style.display='block';">
+        <div class="url" id="siteUrl"></div>
+        <div class="hint" id="qrHint" style="display:none">请把二维码图片保存为 qr.png 后重新部署</div>
+      </div>
+      <div class="panel stats">
+        <div class="stat"><b id="statMsg">0</b><span>留言总数</span></div>
+        <div class="stat"><b id="statLikes">0</b><span>总点赞</span></div>
+        <div class="stat"><b id="statPeople">0</b><span>参与人数</span></div>
+      </div>
+      <div class="panel top3">
+        <h3>🏆 人气榜 TOP 3</h3>
+        <div id="topList"><div class="empty-note">还没有人点赞，榜单虚位以待</div></div>
+      </div>
+      <div class="panel cheers">
+        <div class="big">🥂 已有 <b id="cheersCount">0</b> 人干杯</div>
+        <div class="bar"><i id="cheersBar"></i></div>
+        <div class="next" id="cheersNext">距离 100 人里程碑还差 100 人</div>
+      </div>
+      <div class="panel steps">
+        <h3>如何参与</h3>
+        <ol>
+          <li data-n="1">手机扫码进入留言页</li>
+          <li data-n="2">填写姓名，写一句祝福发送</li>
+          <li data-n="3">留言实时上墙，还能点赞、撒花、鼓掌</li>
+        </ol>
+      </div>
+    </aside>
+  </div>
+  <p class="footer">主持人在后台精选的留言，将登上精选大屏 · 精彩留言值得被更多人看到 ✨</p>
+</div>
+<div class="netbar" id="netbar">网络较慢，正在重连…</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  $("siteUrl").textContent = location.origin + "/";
+
+  var S = {
+    lastId: 0, lastEffectId: 0,
+    inFlight: false, lastOk: Date.now(),
+    pollCount: 0, cards: {}, cardOrder: [],
+  };
+  var MAX_CARDS = 60;
+  var AVATAR_COLORS = [
+    "linear-gradient(135deg,#2563eb,#9333ea)", "linear-gradient(135deg,#db2777,#7c3aed)",
+    "linear-gradient(135deg,#059669,#2563eb)", "linear-gradient(135deg,#ea580c,#db2777)",
+    "linear-gradient(135deg,#0891b2,#6366f1)", "linear-gradient(135deg,#65a30d,#059669)",
+  ];
+  function avatarColor(name) {
+    var h = 0;
+    for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+    return AVATAR_COLORS[h % AVATAR_COLORS.length];
+  }
+  function fmtTime(ts) {
+    var d = new Date(ts);
+    var p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  function nearBottom() {
+    var f = $("feed");
+    return f.scrollHeight - f.scrollTop - f.clientHeight < 140;
+  }
+  function appendCard(m) {
+    var empty = $("feedEmpty");
+    if (empty) empty.remove();
+    var stick = nearBottom();
+    var div = document.createElement("div");
+    div.className = "msg" + (m.featured ? " featured" : "");
+    div.setAttribute("data-id", m.id);
+    // 匿名留言：灰色通用头像，字取 displayName 首字（花名首字或“匿”）
+    var avatarHtml = m.anonymous
+      ? '<div class="avatar" style="background:linear-gradient(135deg,#64748b,#475569)">' + esc((m.displayName || "匿名嘉宾").charAt(0)) + "</div>"
+      : '<div class="avatar" style="background:' + avatarColor(m.displayName || m.name) + '">' + esc((m.displayName || m.name).charAt(0)) + "</div>";
+    div.innerHTML =
+      avatarHtml +
+      '<div class="msg-body">' +
+        '<div class="msg-meta"><span class="msg-name">' + esc(m.displayName || m.name) + "</span>" +
+        (m.displayCompany ? '<span class="msg-company">' + esc(m.displayCompany) + "</span>" : "") +
+        '<span class="msg-time">' + fmtTime(m.createdAt) + "</span></div>" +
+        '<div class="msg-text">' + esc(m.content) + "</div>" +
+        '<div class="msg-foot">❤️ <span class="like-n">' + (m.likes || 0) + "</span>" +
+        (m.featured ? '<span class="badge">✨ 精选留言</span>' : "") + "</div>" +
+      "</div>";
+    $("feed").appendChild(div);
+    S.cards[m.id] = div;
+    S.cardOrder.push(m.id);
+    // 上限 60 张：只删最老的一个节点，绝不重建整个列表
+    while (S.cardOrder.length > MAX_CARDS) {
+      var oldId = S.cardOrder.shift();
+      var old = S.cards[oldId];
+      if (old) old.remove();
+      delete S.cards[oldId];
+    }
+    if (stick) $("feed").scrollTop = $("feed").scrollHeight;
+  }
+  function updateLike(id, likes) {
+    var el = S.cards[id];
+    if (!el) return;
+    var n = el.querySelector(".like-n");
+    if (n) n.textContent = likes;
+  }
+
+  // ---------- 人气榜 TOP 3：签名变化才重建这 3 行，绝不碰留言流 ----------
+  var TOP_MEDALS = ["🥇", "🥈", "🥉"];
+  var topSig = "";
+  function renderTop(list) {
+    var sig = JSON.stringify((list || []).map(function (m) { return [m.id, m.likes]; }));
+    if (sig === topSig) return;
+    topSig = sig;
+    var host = $("topList");
+    host.innerHTML = "";
+    if (!list || !list.length) {
+      host.innerHTML = '<div class="empty-note">还没有人点赞，榜单虚位以待</div>';
+      return;
+    }
+    list.forEach(function (m, i) {
+      var snip = m.content.length > 20 ? m.content.slice(0, 20) + "…" : m.content;
+      var div = document.createElement("div");
+      div.className = "row";
+      div.innerHTML = '<span class="medal">' + TOP_MEDALS[i] + '</span>' +
+        '<span class="t-name">' + esc(m.displayName || m.name) + "</span>" +
+        '<span class="t-snip">' + esc(snip) + "</span>" +
+        '<span class="t-likes">❤️ ' + (m.likes || 0) + "</span>";
+      host.appendChild(div);
+    });
+  }
+
+  // ---------- 干杯计数：数字变了才弹一下；进度条指向下一个里程碑 ----------
+  var lastCheers = 0;
+  function updateCheers(total) {
+    var el = $("cheersCount");
+    if (Number(el.textContent) !== total) {
+      el.textContent = total;
+      el.classList.remove("pop");
+      void el.offsetWidth; // 重启动画
+      el.classList.add("pop");
+    }
+    var milestones = [100, 200, 300];
+    var next = null, base = 0;
+    for (var i = 0; i < milestones.length; i++) {
+      if (total < milestones[i]) { next = milestones[i]; base = i ? milestones[i - 1] : 0; break; }
+    }
+    if (next == null) {
+      $("cheersBar").style.width = "100%";
+      $("cheersNext").textContent = "三重里程碑全部达成 🎉";
+    } else {
+      $("cheersBar").style.width = Math.round((total - base) / (next - base) * 100) + "%";
+      $("cheersNext").textContent = "距离 " + next + " 人里程碑还差 " + (next - total) + " 人";
+    }
+    lastCheers = total;
+  }
+
+  // ---------- 霸屏遮罩：轮询返回 spotlight 就显示，返回 null 就收起 ----------
+  var spotId = null, spotTimer = null;
+  function showSpotlight(sp) {
+    if (!sp) { hideSpotlight(); return; }
+    if (sp.id !== spotId) {
+      spotId = sp.id;
+      $("spotText").textContent = sp.content;
+      $("spotWho").textContent = "—— " + (sp.displayName || sp.name);
+      $("spotLikes").textContent = "❤️ " + (sp.likes || 0);
+      $("spotlight").classList.add("show");
+    }
+    // 倒计时按服务端给的 until 算，本地 100ms 刷一次
+    clearInterval(spotTimer);
+    var tick = function () {
+      var left = Math.max(0, Math.ceil((sp.until - Date.now()) / 1000));
+      $("spotSec").textContent = left;
+      $("spotBar").style.width = (left / 10 * 100) + "%";
+      if (left <= 0) hideSpotlight();
+    };
+    tick();
+    spotTimer = setInterval(tick, 100);
+  }
+  function hideSpotlight() {
+    spotId = null;
+    clearInterval(spotTimer);
+    $("spotlight").classList.remove("show");
+  }
+
+  // ---------- 特效画布：粒子系统（上限 120 个，requestAnimationFrame，transform 驱动） ----------
+  var canvas = $("fx"), ctx = canvas.getContext("2d");
+  var particles = [];
+  var MAX_PARTICLES = 120;
+  function resizeCanvas() { canvas.width = innerWidth; canvas.height = innerHeight; }
+  window.addEventListener("resize", resizeCanvas);
+  resizeCanvas();
+  var FX_EMOJI = { heart: "❤️", flower: "🌸", applause: "👏" };
+  function burst(type, count) {
+    var n = Math.min(count || 20, 40);
+    for (var i = 0; i < n; i++) {
+      if (particles.length >= MAX_PARTICLES) particles.shift();
+      if (type === "firework") {
+        var cx = Math.random() * canvas.width * 0.8 + canvas.width * 0.1;
+        var cy = Math.random() * canvas.height * 0.4 + canvas.height * 0.1;
+        var colors = ["#fbbf24", "#f472b6", "#60a5fa", "#34d399", "#a78bfa"];
+        for (var j = 0; j < 14 && particles.length < MAX_PARTICLES; j++) {
+          var a = (j / 14) * Math.PI * 2 + Math.random() * 0.4;
+          var sp = 2 + Math.random() * 4;
+          particles.push({ kind: "dot", x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+            life: 1, decay: 0.012 + Math.random() * 0.01, size: 3 + Math.random() * 4,
+            color: colors[j % colors.length] });
+        }
+        return;
+      }
+      particles.push({
+        kind: "emoji", ch: FX_EMOJI[type] || "❤️",
+        x: Math.random() * canvas.width, y: canvas.height + 30,
+        vx: (Math.random() - 0.5) * 1.2, vy: -(2 + Math.random() * 3),
+        life: 1, decay: 0.004 + Math.random() * 0.004,
+        size: 26 + Math.random() * 26, sway: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+  function fxLoop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (var i = particles.length - 1; i >= 0; i--) {
+      var p = particles[i];
+      p.life -= p.decay;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      if (p.kind === "dot") {
+        p.x += p.vx; p.y += p.vy; p.vy += 0.05;
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+      } else {
+        p.sway += 0.03;
+        p.x += p.vx + Math.sin(p.sway) * 0.6;
+        p.y += p.vy;
+        ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.5));
+        ctx.font = p.size + "px sans-serif";
+        ctx.fillText(p.ch, p.x, p.y);
+      }
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(fxLoop);
+  }
+  requestAnimationFrame(fxLoop);
+
+  // ---------- 轻量 fetch（8 秒超时） ----------
+  function fetchJSON(url, timeoutMs) {
+    var ctrl = null, timer = null;
+    try { ctrl = new AbortController(); } catch (e) {}
+    var p = fetch(url, ctrl ? { signal: ctrl.signal } : {});
+    if (ctrl) {
+      timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeoutMs || 8000);
+      p = p.then(function (r) { clearTimeout(timer); return r; }, function (e) { clearTimeout(timer); throw e; });
+    }
+    return p.then(function (r) { return r.json(); });
+  }
+
+  // ---------- 轮询：回包后再约下一轮（递归 setTimeout），带 in-flight 守卫 ----------
+  function pollTick() {
+    if (S.inFlight) { schedulePoll(2000); return; }
+    S.inFlight = true;
+    S.pollCount++;
+    var url = "/api/wall?since=" + S.lastId + "&effectsSince=" + S.lastEffectId;
+    if (S.pollCount % 10 === 0) url += "&likes=1";   // 每 20 秒刷新一次卡片点赞数（原地更新）
+    if (S.pollCount % 15 === 0) url += "&stats=1";   // 每 30 秒刷新一次参与人数
+    fetchJSON(url, 8000).then(function (d) {
+      S.inFlight = false;
+      if (!d || !d.ok) { schedulePoll(2000); return; }
+      S.lastOk = Date.now();
+      $("netbar").classList.remove("show");
+      (d.messages || []).forEach(function (m) {
+        if (m.id > S.lastId) S.lastId = m.id;
+        if (!S.cards[m.id]) appendCard(m);
+      });
+      (d.likeCounts || []).forEach(function (x) { updateLike(x.id, x.likes); });
+      if (d.totals) {
+        $("statMsg").textContent = d.totals.messages;
+        $("statLikes").textContent = d.totals.likes;
+        if (d.totals.participants != null) $("statPeople").textContent = d.totals.participants;
+        if (d.totals.totalCheers != null) updateCheers(d.totals.totalCheers);
+      }
+      renderTop(d.topLiked || []);
+      $("truthPill").classList.toggle("show", d.truthMode === 1);
+      showSpotlight(d.spotlight || null);
+      (d.effects || []).forEach(function (e) {
+        if (e.id > S.lastEffectId) S.lastEffectId = e.id;
+        burst(e.type, e.count);
+      });
+      schedulePoll(2000);
+    }).catch(function () {
+      S.inFlight = false;
+      schedulePoll(2000);
+    });
+  }
+  function schedulePoll(ms) { setTimeout(pollTick, ms); }
+  // 看门狗：10 秒无成功回包就提示
+  setInterval(function () {
+    if (Date.now() - S.lastOk > 10000) $("netbar").classList.add("show");
+  }, 500);
+  pollTick();
+})();
+</script>
+</body>
+</html>
