@@ -7,7 +7,7 @@
 <!--
   投屏页 1：留言滚动墙（只在晚宴控台电脑上打开，不要发到参会群里）
   二维码：请用手机扫码工具把本页的部署地址（例如 https://你的域名.pages.dev/）
-  生成二维码图片，保存为 public/qr.png 再重新部署；没放 qr.png 时只显示文字提示，
+  二维码已内嵌在页面中，无需单独上传 qr.png。
   不影响留言滚动。
 -->
 <style>
@@ -155,10 +155,9 @@
     <aside class="side-col">
       <div class="panel qr-box">
         <h2>📱 扫码留言</h2>
-        <!-- 把二维码图片保存为 public/qr.png 后，这里自动显示；没放图片时只显示文字 -->
-        <img id="qrImg" src="qr.png" alt="扫码进入留言页" onerror="this.style.display='none';document.getElementById('qrHint').style.display='block';">
+        <img id="qrImg" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAuQAAALkAQMAAAB9arImAAAABlBMVEUaGl7///8GFkmSAAACiklEQVR42u3dTW7CMBAGUKsX8P1vmRtQVYImnp/AokgVeVkgROK3YPNpYo89bm+8tkGn0+l0Op1Op9PpdDqdTqfT6XQ6nU6n0+mfqI94zZ/f5v3Gz7OPj/vQ0Q57PPI13nnR6XQ6nf7f9CVX5zFyj7k6j0F6/NYMk6t0Op1Ol6u/tWmVpnte1vkbhslVOp1Op8vVFJDpkXF8GRyek6t0Op1Ol6vP69W6VN1S/spVOp1Op8vVJxOlW71kqQ5S86t0Op1Ol6vP1wOff+RhcpVOp9Ppl8/V6kqTrNtLw+QqnU6n09Wra6/qfre9Ub0vVq/S6XQ6Xa4e+lKrNtUQmnu4LjOt5lfpdDqdLldjrt7W3SCat7/hkaopR67S6XQ6/cq5ekzJsa4CbmrYUKqqV+l0Op0uV+OmD2F58Fx7Vfdh7Vti9SqdTqfT5Wo9oZqWB+exocxVr9LpdDpdrpa77YfntnqR056mcpVOp9PpcrWrSMNJcKEirT5y9Prf6XQ6nS5Xc5vqshdwyt+8Ib9cpdPpdLpczYeej3TW6jjdEmLIVTqdTqfL1fIg8/v9pom1OvLGemA6nU6ny9W+Sl26a1KzzezKV7lKp9PpdLm6nrW6fEuTrO0lV+l0Op0uV0/PsxlFm+os9jGswlWu0ul0Ov26uVpVn9U2wHXHzbAemE6n0+n0fno0LV5q1y3ps6HT6XQ6vc7VUIdW3TVhw4jjiCFX6XQ6nS5X+1xNzzVn3IRCVq7S6XQ6Xa6WuTq7/ZbmC8e2+t/pdDqdfu1cPelGzX2uJ2fHyVU6nU6nXz5Xw9Vsv1S9ILbvPp1Op9Ppa67+/bXR6XQ6nU6n0+l0Op1Op9PpdDqdTqfT6XT65+jfp8dSKkGNYB4AAAAASUVORK5CYII=" alt="扫码进入留言页">
         <div class="url" id="siteUrl"></div>
-        <div class="hint" id="qrHint" style="display:none">请把二维码图片保存为 qr.png 后重新部署</div>
+        <div class="hint" id="qrHint" style="display:none">扫码进入留言页</div>
       </div>
       <div class="panel stats">
         <div class="stat"><b id="statMsg">0</b><span>留言总数</span></div>
