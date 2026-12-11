@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- wall-qr-v2 2026-12-11 二维码已内嵌 -->
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -156,7 +157,6 @@
       <div class="panel qr-box">
         <h2>📱 扫码留言</h2>
         <img id="qrImg" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAuQAAALkAQMAAAB9arImAAAABlBMVEUaGl7///8GFkmSAAACiklEQVR42u3dTW7CMBAGUKsX8P1vmRtQVYImnp/AokgVeVkgROK3YPNpYo89bm+8tkGn0+l0Op1Op9PpdDqdTqfT6XQ6nU6n0+mfqI94zZ/f5v3Gz7OPj/vQ0Q57PPI13nnR6XQ6nf7f9CVX5zFyj7k6j0F6/NYMk6t0Op1Ol6u/tWmVpnte1vkbhslVOp1Op8vVFJDpkXF8GRyek6t0Op1Ol6vP69W6VN1S/spVOp1Op8vVJxOlW71kqQ5S86t0Op1Ol6vP1wOff+RhcpVOp9Ppl8/V6kqTrNtLw+QqnU6n09Wra6/qfre9Ub0vVq/S6XQ6Xa4e+lKrNtUQmnu4LjOt5lfpdDqdLldjrt7W3SCat7/hkaopR67S6XQ6/cq5ekzJsa4CbmrYUKqqV+l0Op0uV+OmD2F58Fx7Vfdh7Vti9SqdTqfT5Wo9oZqWB+exocxVr9LpdDpdrpa77YfntnqR056mcpVOp9PpcrWrSMNJcKEirT5y9Prf6XQ6nS5Xc5vqshdwyt+8Ib9cpdPpdLpczYeej3TW6jjdEmLIVTqdTqfL1fIg8/v9pom1OvLGemA6nU6ny9W+Sl26a1KzzezKV7lKp9PpdLm6nrW6fEuTrO0lV+l0Op0uV0/PsxlFm+os9jGswlWu0ul0Ov26uVpVn9U2wHXHzbAemE6n0+n0fno0LV5q1y3ps6HT6XQ6vc7VUIdW3TVhw4jjiCFX6XQ6nS5X+1xNzzVn3IRCVq7S6XQ6Xa6WuTq7/ZbmC8e2+t/pdDqdfu1cPelGzX2uJ2fHyVU6nU6nXz5Xw9Vsv1S9ILbvPp1Op9Ppa67+/bXR6XQ6nU6n0+l0Op1Op9PpdDqdTqfT6XT65+jfp8dSKkGNYB4AAAAASUVORK5CYII=" alt="扫码进入留言页">
-        <div class="url" id="siteUrl"></div>
         <div class="hint" id="qrHint" style="display:none">扫码进入留言页</div>
       </div>
       <div class="panel stats">
@@ -192,7 +192,6 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
-  $("siteUrl").textContent = location.origin + "/";
 
   var S = {
     lastId: 0, lastEffectId: 0,
