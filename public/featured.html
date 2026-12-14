@@ -136,7 +136,7 @@
 </div></div>
 <div class="corner">
   <span class="pill hidden" id="top1Pill">🥇 人气第一：<b id="top1Name"></b> ❤️ <span id="top1Likes"></span></span>
-  <span class="pill" id="cheersPill">🥂 已有 <b id="cheersCount">0</b> 人干杯</span>
+  <span class="pill" id="cheersPill">🥂 干杯榜 <span id="tableCheersList">暂无</span></span>
 </div>
 <div class="wrap">
   <header>
@@ -772,9 +772,11 @@
         } else {
           $("top1Pill").classList.add("hidden");
         }
-        if (wall.totals && wall.totals.totalCheers != null) {
-          $("cheersCount").textContent = wall.totals.totalCheers;
-        }
+        var tc = wall.tableCheers || [];
+        var medals = ["🥇", "🥈", "🥉"];
+        $("tableCheersList").textContent = tc.length
+          ? tc.map(function (x, i) { return medals[i] + "第" + x.table + "桌 " + x.count + "杯"; }).join("　")
+          : "暂无";
         showSpotlight(wall.spotlight || null);
         showTableCall(wall.tableCall || null);
         var fxList = wall.effects || [];

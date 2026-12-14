@@ -187,9 +187,8 @@
         <div id="topList"><div class="empty-note">还没有人点赞，榜单虚位以待</div></div>
       </div>
       <div class="panel cheers">
-        <div class="big">🥂 已有 <b id="cheersCount">0</b> 人干杯</div>
-        <div class="bar"><i id="cheersBar"></i></div>
-        <div class="next" id="cheersNext">距离 100 人里程碑还差 100 人</div>
+        <div class="big">🥂 干杯榜 TOP3</div>
+        <div id="tableCheersList" style="margin-top:10px;font-size:24px;line-height:1.7">暂无干杯</div>
       </div>
       <div class="panel steps">
         <h3>如何参与</h3>
@@ -301,29 +300,18 @@
     });
   }
 
-  // ---------- 干杯计数：数字变了才弹一下；进度条指向下一个里程碑 ----------
-  var lastCheers = 0;
-  function updateCheers(total) {
-    var el = $("cheersCount");
-    if (Number(el.textContent) !== total) {
-      el.textContent = total;
-      el.classList.remove("pop");
-      void el.offsetWidth; // 重启动画
-      el.classList.add("pop");
-    }
-    var milestones = [100, 200, 300];
-    var next = null, base = 0;
-    for (var i = 0; i < milestones.length; i++) {
-      if (total < milestones[i]) { next = milestones[i]; base = i ? milestones[i - 1] : 0; break; }
-    }
-    if (next == null) {
-      $("cheersBar").style.width = "100%";
-      $("cheersNext").textContent = "三重里程碑全部达成 🎉";
-    } else {
-      $("cheersBar").style.width = Math.round((total - base) / (next - base) * 100) + "%";
-      $("cheersNext").textContent = "距离 " + next + " 人里程碑还差 " + (next - total) + " 人";
-    }
-    lastCheers = total;
+  // ---------- 干杯榜 TOP3：签名变化才重建 ----------
+  var tableCheersSig = "";
+  function renderTableCheers(list) {
+    var sig = JSON.stringify(list || []);
+    if (sig === tableCheersSig) return;
+    tableCheersSig = sig;
+    var medals = ["🥇", "🥈", "🥉"];
+    $("tableCheersList").innerHTML = (list && list.length)
+      ? list.map(function (x, i) {
+          return "<div>" + medals[i] + " 第 " + x.table + " 桌 · <b>" + x.count + "</b> 杯</div>";
+        }).join("")
+      : "暂无干杯";
   }
 
   // ---------- 霸屏遮罩：轮询返回 spotlight 就显示，返回 null 就收起 ----------
@@ -808,7 +796,7 @@
         $("statMsg").textContent = d.totals.messages;
         $("statLikes").textContent = d.totals.likes;
         if (d.totals.participants != null) $("statPeople").textContent = d.totals.participants;
-        if (d.totals.totalCheers != null) updateCheers(d.totals.totalCheers);
+        renderTableCheers(d.tableCheers || []);
       }
       renderTop(d.topLiked || []);
       $("truthPill").classList.toggle("show", d.truthMode === 1);

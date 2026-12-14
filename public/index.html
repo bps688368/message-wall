@@ -174,7 +174,10 @@
         <button type="button" class="fx-btn" data-type="applause"><span class="ico">👏</span><span class="lbl">鼓掌</span></button>
       </div>
       <button class="btn gold" type="button" id="cheersBtn" style="margin-top:12px">🥂 干杯！</button>
-      <div class="stats" style="margin-top:10px">已有 <b id="cheersCount">0</b> 人干杯<span id="cheersNext"></span></div>
+      <div style="margin-top:14px">
+        <div style="font-weight:800">🥂 干杯榜 TOP3</div>
+        <div id="tableCheersList" style="margin-top:6px;line-height:1.9">暂无干杯，快敬一杯上榜吧</div>
+      </div>
       <label class="f" for="toastTableInput" style="margin-top:16px">🍻 敬其他桌一杯</label>
       <div style="display:flex;gap:10px">
         <input type="number" id="toastTableInput" min="1" max="99" inputmode="numeric" placeholder="桌号，如：8" autocomplete="off" style="flex:1">
@@ -428,8 +431,6 @@
       body: JSON.stringify({ token: S.token, tableNo: S.tableNo }),
     }).then(function (d) {
       if (d && d.ok) {
-        $("cheersCount").textContent = d.totalCheers;
-        updateCheersNext(d.totalCheers);
         pollNow();
       }
     }).catch(function () { /* 干杯丢了不打扰用户，下次轮询会补 */ });
@@ -455,8 +456,6 @@
       if (d && d.ok) {
         $("toastOk").textContent = "🍻 已敬第 " + toTable + " 桌一杯！" +
           (d.shown ? "大屏幕正在全屏展示" : "已算进第 " + toTable + " 桌的干杯数");
-        $("cheersCount").textContent = d.totalCheers;
-        updateCheersNext(d.totalCheers);
         pollNow();
       } else {
         $("toastErr").textContent = (d && d.error) || "敬酒失败，请稍后再试。";
@@ -466,9 +465,17 @@
       $("toastErr").textContent = "网络异常，敬酒失败，请稍后再试。";
     });
   });
-  function updateCheersNext(total) {
-    var next = [100, 200, 300].find(function (x) { return x > total; });
-    $("cheersNext").textContent = next ? " · 距离 " + next + " 人里程碑还差 " + (next - total) + " 人" : " · 三重里程碑全部达成 🎉";
+  var tableCheersSig = "";
+  function renderTableCheers(list) {
+    var sig = JSON.stringify(list || []);
+    if (sig === tableCheersSig) return;
+    tableCheersSig = sig;
+    var medals = ["🥇", "🥈", "🥉"];
+    $("tableCheersList").innerHTML = (list && list.length)
+      ? list.map(function (x, i) {
+          return "<div>" + medals[i] + " 第 " + x.table + " 桌 · <b>" + x.count + "</b> 杯</div>";
+        }).join("")
+      : "暂无干杯，快敬一杯上榜吧";
   }
 
   // ---------- 人气榜（可折叠；签名变化才重建这 3 行） ----------
@@ -570,10 +577,7 @@
       if (d.totals) {
         $("statMsg").textContent = d.totals.messages;
         $("statLikes").textContent = d.totals.likes;
-        if (d.totals.totalCheers != null) {
-          $("cheersCount").textContent = d.totals.totalCheers;
-          updateCheersNext(d.totals.totalCheers);
-        }
+        renderTableCheers(d.tableCheers || []);
       }
       renderTop(d.topLiked || []);
       (d.mine || []).forEach(function (m) {
