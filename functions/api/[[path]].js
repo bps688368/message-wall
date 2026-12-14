@@ -33,6 +33,11 @@ export const EFFECT_TTL_MS = 600000; // 特效行保留 10 分钟
 export const CHEERS_RATE_LIMIT_MS = 5000; // 同一人两次干杯至少间隔 5 秒
 export const CHEERS_MILESTONES = [100, 200, 300]; // 干杯总数里程碑：到整数关口放烟花
 export const SPOTLIGHT_MS = 10000; // 霸屏时长 10 秒
+export const TABLE_CALL_MS = 12000; // 桌号互动全屏展示 12 秒
+export function parseTableNo(v) {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 99 ? n : null;
+}
 
 // 纯函数：校验留言（便于单元测试，不碰数据库）。
 // 返回 { ok:true, name, nickname, content } 或 { ok:false, error }。
@@ -76,7 +81,7 @@ function messageView(m, isAdmin) {
     featuredAt: m.featured_at || null, hidden: m.hidden ? 1 : 0,
     createdAt: m.created_at,
   };
-  if (isAdmin) v.nickname = nick;
+  if (isAdmin) { v.nickname = nick; v.tableNo = m.table_no || null; }
   return v;
 }
 function effectView(e) {
@@ -109,6 +114,11 @@ async function readTotals(db) {
     revealId: ws ? (ws.reveal_id || null) : null,
     spotlightId: ws ? (ws.spotlight_id || null) : null,
     spotlightUntil: ws ? (ws.spotlight_until || null) : null,
+    callTable: ws ? (ws.call_table || null) : null,
+    callKind: ws ? (ws.call_kind || null) : null,
+    callUntil: ws ? (ws.call_until || null) : null,
+    callMsgId: ws ? (ws.call_msg_id || null) : null,
+    callData: ws ? (ws.call_data || null) : null,
   };
 }
 // 精选列表（真心话模式只返回匿名精选；被揭晓的那条返回实名并打 revealed 标记）
@@ -152,6 +162,7 @@ async function apiMessage(db, body) {
   // 不收集公司：body.company 即使传了也直接忽略，不入库、不返回。
   const token = String(body.token || "").trim().slice(0, 64);
   const anonymous = Number(body.anonymous) === 1 ? 1 : 0;
+  const tableNo = parseTableNo(body.tableNo);
   const now = Date.now();
   if (token) {
     const last = await db.prepare(
@@ -164,8 +175,8 @@ async function apiMessage(db, body) {
   }
   await ensureWallState(db, now);
   const res = await db.prepare(
-    "INSERT INTO messages (name, nickname, content, anonymous, likes, featured, hidden, sender_token, created_at) VALUES (?, ?, ?, ?, 0, 0, 0, ?, ?)"
-  ).bind(v.name, v.nickname || null, v.content, anonymous, token || null, now).run();
+    "INSERT INTO messages (name, nickname, content, anonymous, likes, featured, hidden, sender_token, table_no, created_at) VALUES (?, ?, ?, ?, 0, 0, 0, ?, ?, ?)"
+  ).bind(v.name, v.nickname || null, v.content, anonymous, token || null, tableNo, now).run();
   await bumpCounters(db, 1, 0, 0, 0, now);
   const m = await db.prepare("SELECT * FROM messages WHERE id = ?").bind(res.meta.last_row_id).first();
   // 回给发送者本人：显示实名（“我的留言”里仍能看到自己的身份）
@@ -226,6 +237,18 @@ async function apiWall(db, url) {
     "SELECT * FROM effects WHERE id > ? ORDER BY id ASC LIMIT 20"
   ).bind(effectsSince).all();
   const spotlight = await getSpotlight(db, totals, now);
+  let tableCall = null;
+  if (totals.callKind && totals.callUntil && totals.callUntil > now) {
+    tableCall = { table: totals.callTable, kind: totals.callKind, until: totals.callUntil };
+    if (totals.callKind === "lucky_msg" && totals.callMsgId) {
+      const lm = await db.prepare("SELECT * FROM messages WHERE id = ?").bind(totals.callMsgId).first();
+      if (lm && !lm.hidden) tableCall.message = messageView(lm);
+      else tableCall = null;
+    }
+    if (totals.callKind === "cheers_top" && totals.callData) {
+      try { tableCall.top = JSON.parse(totals.callData); } catch (e) { tableCall.top = []; }
+    }
+  }
   return json({
     ok: true,
     messages: fresh.map((m) => messageView(m)),
@@ -237,7 +260,7 @@ async function apiWall(db, url) {
     status: totals.status,
     truthMode: totals.truthMode,
     revealId: totals.revealId,
-    spotlight,
+    spotlight, tableCall,
     serverNow: now,
   });
 }
@@ -274,6 +297,7 @@ async function apiEffect(db, body) {
 
 async function apiCheers(db, body) {
   const token = String(body.token || "").trim().slice(0, 64);
+  const tableNo = parseTableNo(body.tableNo);
   if (!token) return fail("请先填写姓名再干杯。");
   const now = Date.now();
   const last = await db.prepare(
@@ -284,7 +308,7 @@ async function apiCheers(db, body) {
     return fail("干杯太快了，请 " + wait + " 秒后再来。", 429);
   }
   await ensureWallState(db, now);
-  await db.prepare("INSERT INTO cheers (sender_token, created_at) VALUES (?, ?)").bind(token, now).run();
+  await db.prepare("INSERT INTO cheers (sender_token, table_no, created_at) VALUES (?, ?, ?)").bind(token, tableNo, now).run();
   const before = (await readTotals(db)).totalCheers;
   await db.prepare("UPDATE wall_state SET total_cheers = total_cheers + 1, updated_at = ? WHERE id = 1").bind(now).run();
   const total = before + 1;
@@ -292,9 +316,9 @@ async function apiCheers(db, body) {
   if (CHEERS_MILESTONES.includes(total)) {
     await db.prepare("INSERT INTO effects (type, count, created_at) VALUES ('firework', 40, ?)").bind(now).run();
   }
-  // 顺手清理 1 小时前的旧干杯记录（只用来限流，不长期保存）；失败也不影响返回。
+  // 干杯记录保留一整晚（桌号干杯榜要用），只清理 12 小时前的；失败也不影响返回。
   try {
-    await db.prepare("DELETE FROM cheers WHERE created_at < ?").bind(now - 3600000).run();
+    await db.prepare("DELETE FROM cheers WHERE created_at < ?").bind(now - 43200000).run();
   } catch (err) { /* best-effort */ }
   return json({ ok: true, totalCheers: total });
 }
@@ -311,6 +335,14 @@ async function adminDashboard(db) {
   const { results } = await db.prepare(
     "SELECT * FROM messages ORDER BY created_at DESC, id DESC LIMIT 200"
   ).bind().all();
+  const cheersRows = (await db.prepare(
+    "SELECT table_no FROM cheers WHERE table_no IS NOT NULL LIMIT 5000"
+  ).bind().all()).results;
+  const byTable = {};
+  for (const r of cheersRows) byTable[r.table_no] = (byTable[r.table_no] || 0) + 1;
+  const tableCheers = Object.keys(byTable)
+    .map((t) => ({ table: Number(t), count: byTable[t] }))
+    .sort((a, b) => b.count - a.count || a.table - b.table).slice(0, 10);
   const totals = await readTotals(db);
   const stats = {
     total: totals.messages,
@@ -322,7 +354,7 @@ async function adminDashboard(db) {
     hidden: results.filter((m) => m.hidden === 1).length,
     shown: results.length,
   };
-  return json({ ok: true, stats, messages: results.map((m) => messageView(m, true)),
+  return json({ ok: true, stats, tableCheers, messages: results.map((m) => messageView(m, true)),
     truthMode: totals.truthMode, revealId: totals.revealId,
     spotlightId: totals.spotlightId, spotlightUntil: totals.spotlightUntil,
     serverNow: Date.now() });
@@ -409,6 +441,66 @@ async function adminSpotlightClear(db) {
   return json({ ok: true });
 }
 
+async function adminLuckyMessage(db, body) {
+  // 幸运留言：后台指定一条精选，或不指定时从精选留言里随机抽一条。
+  let m = null;
+  const id = Number(body.id);
+  if (id) {
+    m = await db.prepare("SELECT * FROM messages WHERE id = ?").bind(id).first();
+    if (!m) return fail("留言不存在。", 404);
+    if (!m.featured || m.hidden) return fail("只能选已精选且未隐藏的留言。");
+  } else {
+    const rows = (await db.prepare(
+      "SELECT * FROM messages WHERE featured = 1 AND hidden = 0 ORDER BY featured_at DESC LIMIT 100"
+    ).bind().all()).results;
+    if (!rows.length) return fail("还没有精选留言，先在留言列表里点「精选」选几条再抽。");
+    m = rows[Math.floor(Math.random() * rows.length)];
+  }
+  const now = Date.now();
+  await ensureWallState(db, now);
+  await db.prepare(
+    "UPDATE wall_state SET call_table = NULL, call_kind = 'lucky_msg', call_msg_id = ?, call_data = NULL, call_until = ?, updated_at = ? WHERE id = 1"
+  ).bind(m.id, now + TABLE_CALL_MS, now).run();
+  await db.prepare("INSERT INTO effects (type, count, created_at) VALUES ('firework', 40, ?)").bind(now).run();
+  return json({ ok: true, message: messageView(m, true), until: now + TABLE_CALL_MS });
+}
+
+async function adminTableCheersAdd(db, body) {
+  // 后台为某个桌号点干杯（主持人敬某桌时，后台帮这桌 +1 杯）。
+  const table = parseTableNo(body.table);
+  if (!table) return fail("请填写桌号（1-99）。");
+  const now = Date.now();
+  await ensureWallState(db, now);
+  await db.prepare("INSERT INTO cheers (sender_token, table_no, created_at) VALUES (?, ?, ?)")
+    .bind("admin-" + now, table, now).run();
+  const before = (await readTotals(db)).totalCheers;
+  await db.prepare("UPDATE wall_state SET total_cheers = total_cheers + 1, updated_at = ? WHERE id = 1").bind(now).run();
+  if (CHEERS_MILESTONES.includes(before + 1)) {
+    await db.prepare("INSERT INTO effects (type, count, created_at) VALUES ('firework', 40, ?)").bind(now).run();
+  }
+  return json({ ok: true, table, totalCheers: before + 1 });
+}
+
+async function adminCheersTop(db) {
+  // 公布干杯数量最多的前三桌，全屏展示，请这三桌全桌一起喝一杯。
+  const rows = (await db.prepare(
+    "SELECT table_no FROM cheers WHERE table_no IS NOT NULL LIMIT 5000"
+  ).bind().all()).results;
+  const byTable = {};
+  for (const r of rows) byTable[r.table_no] = (byTable[r.table_no] || 0) + 1;
+  const top = Object.keys(byTable)
+    .map((t) => ({ table: Number(t), count: byTable[t] }))
+    .sort((a, b) => b.count - a.count || a.table - b.table).slice(0, 3);
+  if (!top.length) return fail("还没有桌号干杯记录，先让大家扫码登记桌号并点干杯。");
+  const now = Date.now();
+  await ensureWallState(db, now);
+  await db.prepare(
+    "UPDATE wall_state SET call_table = NULL, call_kind = 'cheers_top', call_msg_id = NULL, call_data = ?, call_until = ?, updated_at = ? WHERE id = 1"
+  ).bind(JSON.stringify(top), now + TABLE_CALL_MS, now).run();
+  await db.prepare("INSERT INTO effects (type, count, created_at) VALUES ('firework', 40, ?)").bind(now).run();
+  return json({ ok: true, top, until: now + TABLE_CALL_MS });
+}
+
 async function adminDeleteMessage(db, url) {
   const id = Number(url.searchParams.get("id"));
   const m = await db.prepare("SELECT id, likes, hidden FROM messages WHERE id = ?").bind(id).first();
@@ -428,7 +520,7 @@ async function adminClear(db) {
   await db.prepare("DELETE FROM effects").run();
   await db.prepare("DELETE FROM cheers").run();
   await db.prepare(
-    "UPDATE wall_state SET total_messages = 0, total_likes = 0, total_hearts = 0, total_flowers = 0, total_cheers = 0, truth_mode = 0, reveal_id = NULL, spotlight_id = NULL, spotlight_until = NULL, updated_at = ? WHERE id = 1"
+    "UPDATE wall_state SET total_messages = 0, total_likes = 0, total_hearts = 0, total_flowers = 0, total_cheers = 0, truth_mode = 0, reveal_id = NULL, spotlight_id = NULL, spotlight_until = NULL, call_table = NULL, call_kind = NULL, call_until = NULL, call_msg_id = NULL, call_data = NULL, updated_at = ? WHERE id = 1"
   ).bind(now).run();
   return json({ ok: true });
 }
@@ -447,10 +539,10 @@ async function adminExport(db) {
   const { results } = await db.prepare(
     "SELECT * FROM messages ORDER BY created_at ASC, id ASC LIMIT 1000"
   ).bind().all();
-  const lines = [["姓名", "花名", "留言", "点赞", "精选", "时间"].join(",")];
+  const lines = [["姓名", "花名", "桌号", "留言", "点赞", "精选", "时间"].join(",")];
   for (const m of results) {
     lines.push([
-      m.name, m.nickname || "", m.content, m.likes || 0,
+      m.name, m.nickname || "", m.table_no || "", m.content, m.likes || 0,
       m.featured ? "是" : "否", fmtTime(m.created_at),
     ].map(csvEscape).join(","));
   }
@@ -486,6 +578,9 @@ export async function onRequest(context) {
       if (request.method === "POST" && path === "/api/admin/reveal") return adminReveal(db, await request.json());
       if (request.method === "POST" && path === "/api/admin/spotlight") return adminSpotlight(db, await request.json());
       if (request.method === "POST" && path === "/api/admin/spotlight/clear") return adminSpotlightClear(db);
+      if (request.method === "POST" && path === "/api/admin/lucky-message") return adminLuckyMessage(db, await request.json());
+      if (request.method === "POST" && path === "/api/admin/table-cheers") return adminTableCheersAdd(db, await request.json());
+      if (request.method === "POST" && path === "/api/admin/cheers-top") return adminCheersTop(db);
       if (request.method === "DELETE" && path === "/api/admin/message") return adminDeleteMessage(db, url);
       if (request.method === "POST" && path === "/api/admin/effect") return apiEffect(db, await request.json());
       if (request.method === "POST" && path === "/api/admin/clear") return adminClear(db);
