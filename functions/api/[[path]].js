@@ -245,6 +245,9 @@ async function apiWall(db, url) {
       if (lm && !lm.hidden) tableCall.message = messageView(lm);
       else tableCall = null;
     }
+    if (totals.callKind === "toast" && totals.callData) {
+      tableCall.fromTable = Number(totals.callData) || null;
+    }
     if (totals.callKind === "cheers_top" && totals.callData) {
       try { tableCall.top = JSON.parse(totals.callData); } catch (e) { tableCall.top = []; }
     }
@@ -321,6 +324,42 @@ async function apiCheers(db, body) {
     await db.prepare("DELETE FROM cheers WHERE created_at < ?").bind(now - 43200000).run();
   } catch (err) { /* best-effort */ }
   return json({ ok: true, totalCheers: total });
+}
+
+async function apiTableToast(db, body) {
+  // 手机敬其他桌：给目标桌干杯计数 +1，大屏飘掌声；
+  // 全屏敬酒画面同一时间只展示一个，避免多人同时敬酒互相覆盖。
+  const token = String(body.token || "").trim().slice(0, 64);
+  const fromTable = parseTableNo(body.fromTable);
+  const toTable = parseTableNo(body.toTable);
+  if (!token) return fail("请先填写姓名和桌号。");
+  if (!toTable) return fail("请填写要敬酒的桌号（1-99）。");
+  if (fromTable && fromTable === toTable) return fail("这是你自己的桌，选其他桌敬一杯吧。");
+  const now = Date.now();
+  const last = await db.prepare(
+    "SELECT created_at FROM cheers WHERE sender_token = ? ORDER BY created_at DESC LIMIT 1"
+  ).bind(token).first();
+  if (last && now - last.created_at < CHEERS_RATE_LIMIT_MS) {
+    const wait = Math.ceil((CHEERS_RATE_LIMIT_MS - (now - last.created_at)) / 1000);
+    return fail("敬酒太快了，请 " + wait + " 秒后再来。", 429);
+  }
+  await ensureWallState(db, now);
+  await db.prepare("INSERT INTO cheers (sender_token, table_no, created_at) VALUES (?, ?, ?)")
+    .bind(token, toTable, now).run();
+  const totals = await readTotals(db);
+  await db.prepare("UPDATE wall_state SET total_cheers = total_cheers + 1, updated_at = ? WHERE id = 1").bind(now).run();
+  await db.prepare("INSERT INTO effects (type, count, created_at) VALUES ('applause', 30, ?)").bind(now).run();
+  if (CHEERS_MILESTONES.includes(totals.totalCheers + 1)) {
+    await db.prepare("INSERT INTO effects (type, count, created_at) VALUES ('firework', 40, ?)").bind(now).run();
+  }
+  let shown = false;
+  if (!totals.callUntil || totals.callUntil <= now) {
+    await db.prepare(
+      "UPDATE wall_state SET call_table = ?, call_kind = 'toast', call_msg_id = NULL, call_data = ?, call_until = ?, updated_at = ? WHERE id = 1"
+    ).bind(toTable, fromTable ? String(fromTable) : null, now + TABLE_CALL_MS, now).run();
+    shown = true;
+  }
+  return json({ ok: true, toTable, totalCheers: totals.totalCheers + 1, shown });
 }
 
 async function apiFeatured(db) {
@@ -567,6 +606,7 @@ export async function onRequest(context) {
     if (request.method === "POST" && path === "/api/like") return apiLike(db, await request.json());
     if (request.method === "POST" && path === "/api/effect") return apiEffect(db, await request.json());
     if (request.method === "POST" && path === "/api/cheers") return apiCheers(db, await request.json());
+    if (request.method === "POST" && path === "/api/table-toast") return apiTableToast(db, await request.json());
     if (request.method === "GET" && path === "/api/featured") return apiFeatured(db);
     if (path.startsWith("/api/admin")) {
       const chk = checkAdmin(request, env);
