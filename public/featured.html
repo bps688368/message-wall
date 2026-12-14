@@ -100,6 +100,19 @@
     -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .thumb .t-who { font-size: 14px; color: #a5b4fc; margin-top: 8px; }
   .thumb .t-who b { color: #fff; }
+  /* 横版弹幕：精选留言从左往右滚动，按时间顺序循环 */
+  #danmaku { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; min-height: 0; position: relative; }
+  .lane { position: relative; height: 118px; overflow: hidden; flex: none; }
+  .dm-card { position: absolute; top: 6px; left: 0; max-width: 640px; white-space: nowrap;
+    background: rgba(10,16,64,.62); border: 1px solid rgba(251,191,36,.55);
+    border-radius: 999px; padding: 18px 34px 14px;
+    box-shadow: 0 12px 34px rgba(2,6,32,.5), inset 0 1px 0 rgba(255,255,255,.18);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); will-change: transform; }
+  .dm-card .dm-text { font-size: 32px; font-weight: 700; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; }
+  .dm-card .dm-who { font-size: 19px; color: #c7d2fe; margin-top: 4px; }
+  .dm-card .dm-who .dm-likes { color: #fda4af; }
+  .dm-card .dm-reveal { color: var(--gold); font-weight: 800; }
+  #dmEmpty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
   .footer { flex: none; text-align: center; color: #9aa5d6; font-size: 14px; margin-top: 14px; }
   .netbar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50;
     display: none; background: rgba(220,38,38,.92); padding: 10px 20px; border-radius: 999px; font-size: 16px; }
@@ -136,21 +149,15 @@
 </div></div>
 <div class="corner">
   <span class="pill hidden" id="top1Pill">🥇 人气第一：<b id="top1Name"></b> ❤️ <span id="top1Likes"></span></span>
-  <span class="pill" id="cheersPill">🥂 干杯榜 <span id="tableCheersList">暂无</span></span>
+  <span class="pill" id="cheersPill">🍻 干杯榜 <span id="tableCheersList">暂无</span></span>
 </div>
 <div class="wrap">
   <header>
     <h1 id="pageTitle">✨ 精选留言</h1>
     <p>2027年经销商大会 · 答谢晚宴&nbsp;&nbsp;2027/01/15 晚&nbsp;&nbsp;中国·深圳</p>
   </header>
-  <div class="stage" id="stage">
-    <button class="nav-btn" id="prevBtn" type="button" aria-label="上一条">‹</button>
-    <div id="cardHost" style="width:100%;display:flex;justify-content:center"></div>
-    <button class="nav-btn" id="nextBtn" type="button" aria-label="下一条">›</button>
-  </div>
-  <div class="bottom">
-    <div class="dots-row" id="dotsRow"></div>
-    <div class="strip" id="strip"></div>
+  <div id="danmaku">
+    <div id="dmEmpty"></div>
   </div>
   <p class="footer">升维布局 · 降维制胜 · 主持人在后台点“精选”，留言即登上本屏</p>
 </div>
@@ -197,13 +204,13 @@
           " · 请上台互动，领取小礼品！";
         burst("firework", 40);
       } else if (call.kind === "cheers_top" && call.top) {
-        $("callBadge").textContent = "🏆 干杯桌榜 TOP3";
+        $("callBadge").textContent = "🏆 干杯榜 TOP3";
         big.style.fontSize = "72px";
         var medals = ["🥇", "🥈", "🥉"];
         big.textContent = call.top.map(function (x, i) {
           return medals[i] + " 第 " + x.table + " 桌 · " + x.count + " 杯";
         }).join("\n");
-        $("callSub").textContent = "前三名的桌，全桌一起干一杯！🍻";
+        $("callSub").textContent = "被敬酒最多的三桌，全桌一起干一杯！🍻";
         burst("firework", 40);
       } else {
         $("callBadge").textContent = "🍻 隔空敬酒";
@@ -589,63 +596,66 @@
   }
   requestAnimationFrame(fxLoop);
 
-  // ---------- 渲染：只有精选列表签名变化时才重建；点赞数只原地更新 ----------
+  // ---------- 横版弹幕：精选留言从左往右滚动，按时间顺序循环播放 ----------
+  var DM_LANES = 5, DM_SPEED = 95;
+  var dmTimers = [], dmNext = 0;
+  function dmClear() {
+    dmTimers.forEach(clearTimeout); dmTimers = [];
+    $("danmaku").querySelectorAll(".lane").forEach(function (l) { l.remove(); });
+  }
+  function dmSpawn(lane) {
+    if (!S.featured.length || !lane.isConnected) return;
+    var m = S.featured[dmNext % S.featured.length];
+    dmNext++;
+    var card = document.createElement("div");
+    card.className = "dm-card";
+    card.setAttribute("data-id", m.id);
+    var extra = m.revealed
+      ? ' <span class="dm-reveal">🎉 原来是 ' + esc(m.name) + "！</span>"
+      : S.truthMode ? ' <span class="dm-reveal">🎭 猜猜是谁写的？</span>' : "";
+    card.innerHTML =
+      '<div class="dm-text">' + esc(m.content) + "</div>" +
+      '<div class="dm-who">—— ' + esc(m.displayName || m.name) +
+      ' <span class="dm-likes">❤️ <span class="dm-like-n">' + (m.likes || 0) + "</span></span>" + extra + "</div>";
+    lane.appendChild(card);
+    var laneW = lane.clientWidth || window.innerWidth;
+    var cardW = card.offsetWidth;
+    var dist = laneW + cardW + 40;
+    var anim = card.animate(
+      [{ transform: "translateX(" + (-cardW - 20) + "px)" },
+       { transform: "translateX(" + (laneW + 20) + "px)" }],
+      { duration: dist / DM_SPEED * 1000, easing: "linear" }
+    );
+    anim.onfinish = function () { card.remove(); };
+    dmTimers.push(setTimeout(function () { dmSpawn(lane); }, (cardW + 160) / DM_SPEED * 1000));
+  }
   function render() {
-    var host = $("cardHost");
-    var dots = $("dotsRow");
-    var strip = $("strip");
-    // 真心话模式：标题换掉，只轮播匿名精选
     $("pageTitle").textContent = S.truthMode ? "🎭 匿名真心话 · 猜猜是谁写的？" : "✨ 精选留言";
+    dmClear();
+    dmNext = 0;
+    S.featured.sort(function (a, b) { return a.id - b.id; });
     if (!S.featured.length) {
-      host.innerHTML = '<div class="empty"><span class="big">' + (S.truthMode ? "🎭" : "✨") + "</span><p>" +
+      $("dmEmpty").innerHTML = '<div class="empty"><span class="big">' + (S.truthMode ? "🎭" : "✨") + "</span><p>" +
         (S.truthMode ? "主持人正在挑选匿名真心话…" : "主持人正在精选精彩留言…") + "</p>" +
         '<div class="dots"><span></span><span></span><span></span></div></div>';
-      dots.innerHTML = "";
-      strip.innerHTML = "";
       return;
     }
-    if (S.idx >= S.featured.length) S.idx = 0;
-    var m = S.featured[S.idx];
-    // 匿名留言只显示 displayName（花名或“匿名嘉宾”），看不到实名；
-    // 被揭晓的那张卡：滑入“原来是 XXX！”（只用真实姓名，不用花名）
-    var extra = "";
-    if (m.revealed) {
-      extra = '<div class="reveal">🎉 原来是 ' + esc(m.name) + "！</div>";
-    } else if (S.truthMode) {
-      extra = '<div class="guess">🎭 猜猜是谁写的？</div>';
+    $("dmEmpty").innerHTML = "";
+    var host = $("danmaku");
+    for (var i = 0; i < DM_LANES; i++) {
+      var lane = document.createElement("div");
+      lane.className = "lane";
+      host.appendChild(lane);
+      (function (ln, delay) {
+        dmTimers.push(setTimeout(function () { dmSpawn(ln); }, delay));
+      })(lane, i * 1400);
     }
-    host.innerHTML =
-      '<div class="big-card">' +
-        '<span class="badge">' + (S.truthMode ? "🎭 匿名真心话" : "✨ 精选留言") + "</span>" +
-        '<span class="quote">“</span>' +
-        '<div class="text">' + esc(m.content) + "</div>" +
-        '<div class="who">—— ' + esc(m.displayName || m.name) + "</div>" +
-        '<div class="likes">❤️ <span id="bigLikes">' + (m.likes || 0) + "</span></div>" +
-        extra +
-      "</div>";
-    dots.innerHTML = S.featured.map(function (_, i) {
-      return '<button type="button" class="dot' + (i === S.idx ? " active" : "") + '" data-i="' + i + '" aria-label="第 ' + (i + 1) + " 条\"></button>";
-    }).join("");
-    strip.innerHTML = S.featured.map(function (x, i) {
-      return '<button type="button" class="thumb' + (i === S.idx ? " active" : "") + '" data-i="' + i + '">' +
-        '<div class="t-text">' + esc(x.content) + "</div>" +
-        '<div class="t-who"><b>' + esc(x.displayName || x.name) + "</b>" +
-        (x.revealed ? " · 🎉 已揭晓：" + esc(x.name) : "") + " · ❤️ " + (x.likes || 0) + "</div>" +
-      "</button>";
-    }).join("");
   }
   function updateLikesInPlace() {
-    // 只有点赞数变了：不重建卡片，只改数字
-    var m = S.featured[S.idx];
-    if (!m) return;
-    var big = $("bigLikes");
-    if (big) big.textContent = m.likes || 0;
-    var thumbs = document.querySelectorAll(".thumb .t-who");
-    S.featured.forEach(function (x, i) {
-      if (thumbs[i]) {
-        thumbs[i].innerHTML = "<b>" + esc(x.displayName || x.name) + "</b>" +
-          (x.revealed ? " · 🎉 已揭晓：" + esc(x.name) : "") + " · ❤️ " + (x.likes || 0);
-      }
+    S.featured.forEach(function (x) {
+      document.querySelectorAll('.dm-card[data-id="' + x.id + '"] .dm-like-n').forEach(function (n) {
+        n.textContent = x.likes || 0;
+      });
     });
   }
 
@@ -682,37 +692,6 @@
     clearInterval(spotTimer);
     $("spotlight").classList.remove("show");
   }
-  function goTo(i, user) {
-    if (!S.featured.length) return;
-    S.idx = (i + S.featured.length) % S.featured.length;
-    if (user) S.lastUserNav = Date.now();
-    render();
-    restartRotate();
-  }
-  function restartRotate() {
-    clearTimeout(S.rotateTimer);
-    S.rotateTimer = setTimeout(function () {
-      // 手动切过 30 秒内不自动轮换，免得打断主持人讲解
-      if (Date.now() - S.lastUserNav < 30000) { restartRotate(); return; }
-      goTo(S.idx + 1, false);
-    }, ROTATE_MS);
-  }
-  $("prevBtn").addEventListener("click", function () { goTo(S.idx - 1, true); });
-  $("nextBtn").addEventListener("click", function () { goTo(S.idx + 1, true); });
-  $("dotsRow").addEventListener("click", function (ev) {
-    var t = ev.target;
-    if (t && t.getAttribute("data-i") != null) goTo(Number(t.getAttribute("data-i")), true);
-  });
-  $("strip").addEventListener("click", function (ev) {
-    var t = ev.target;
-    while (t && !t.classList.contains("thumb")) t = t.parentElement;
-    if (t && t.getAttribute("data-i") != null) goTo(Number(t.getAttribute("data-i")), true);
-  });
-  document.addEventListener("keydown", function (ev) {
-    if (ev.key === "ArrowLeft") goTo(S.idx - 1, true);
-    if (ev.key === "ArrowRight") goTo(S.idx + 1, true);
-  });
-
   // ---------- 轻量 fetch（8 秒超时） ----------
   function fetchJSON(url, timeoutMs) {
     var ctrl = null, timer = null;
@@ -759,7 +738,6 @@
             render();
             if (isNew && prevIds.length) { burst("flower", 30); burst("heart", 20); }
           }
-          restartRotate();
         }
       }
       if (wall && wall.ok) {

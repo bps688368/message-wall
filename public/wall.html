@@ -69,8 +69,8 @@
     box-shadow: 0 10px 30px rgba(2,6,32,.45), inset 0 1px 0 rgba(255,255,255,.18);
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   .qr-box { text-align: center; }
-  .qr-box h2 { font-size: 26px; letter-spacing: 2px; }
-  .qr-box img { width: 170px; height: 170px; margin: 12px auto 8px; display: block;
+  .qr-box h2 { font-size: 30px; letter-spacing: 2px; }
+  .qr-box img { width: 260px; height: 260px; margin: 12px auto 8px; display: block;
     background: #fff; border-radius: 14px; padding: 8px; }
   .qr-box .url { font-size: 15px; color: #a5b4fc; word-break: break-all; }
   .qr-box .hint { font-size: 14px; color: #9aa5d6; margin-top: 6px; }
@@ -87,8 +87,8 @@
   .top3 .row { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-top: 1px solid rgba(255,255,255,.14); }
   .top3 .row:first-of-type { border-top: 0; }
   .top3 .medal { font-size: 22px; flex: none; }
-  .top3 .t-name { font-size: 18px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .top3 .t-snip { font-size: 15px; color: #c7d2fe; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+  .top3 .t-name { font-size: 15px; color: #a5b4fc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; max-width: 110px; }
+  .top3 .t-snip { font-size: 18px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
   .top3 .t-likes { font-size: 17px; color: #fda4af; flex: none; font-variant-numeric: tabular-nums; }
   .top3 .empty-note { font-size: 15px; color: #9aa5d6; padding: 6px 2px; }
   /* 干杯计数 */
@@ -177,26 +177,13 @@
         <img id="qrImg" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAuQAAALkAQMAAAB9arImAAAABlBMVEUaGl7///8GFkmSAAACiklEQVR42u3dTW7CMBAGUKsX8P1vmRtQVYImnp/AokgVeVkgROK3YPNpYo89bm+8tkGn0+l0Op1Op9PpdDqdTqfT6XQ6nU6n0+mfqI94zZ/f5v3Gz7OPj/vQ0Q57PPI13nnR6XQ6nf7f9CVX5zFyj7k6j0F6/NYMk6t0Op1Ol6u/tWmVpnte1vkbhslVOp1Op8vVFJDpkXF8GRyek6t0Op1Ol6vP69W6VN1S/spVOp1Op8vVJxOlW71kqQ5S86t0Op1Ol6vP1wOff+RhcpVOp9Ppl8/V6kqTrNtLw+QqnU6n09Wra6/qfre9Ub0vVq/S6XQ6Xa4e+lKrNtUQmnu4LjOt5lfpdDqdLldjrt7W3SCat7/hkaopR67S6XQ6/cq5ekzJsa4CbmrYUKqqV+l0Op0uV+OmD2F58Fx7Vfdh7Vti9SqdTqfT5Wo9oZqWB+exocxVr9LpdDpdrpa77YfntnqR056mcpVOp9PpcrWrSMNJcKEirT5y9Prf6XQ6nS5Xc5vqshdwyt+8Ib9cpdPpdLpczYeej3TW6jjdEmLIVTqdTqfL1fIg8/v9pom1OvLGemA6nU6ny9W+Sl26a1KzzezKV7lKp9PpdLm6nrW6fEuTrO0lV+l0Op0uV0/PsxlFm+os9jGswlWu0ul0Ov26uVpVn9U2wHXHzbAemE6n0+n0fno0LV5q1y3ps6HT6XQ6vc7VUIdW3TVhw4jjiCFX6XQ6nS5X+1xNzzVn3IRCVq7S6XQ6Xa6WuTq7/ZbmC8e2+t/pdDqdfu1cPelGzX2uJ2fHyVU6nU6nXz5Xw9Vsv1S9ILbvPp1Op9Ppa67+/bXR6XQ6nU6n0+l0Op1Op9PpdDqdTqfT6XT65+jfp8dSKkGNYB4AAAAASUVORK5CYII=" alt="扫码进入留言页">
         <div class="hint" id="qrHint" style="display:none">扫码进入留言页</div>
       </div>
-      <div class="panel stats">
-        <div class="stat"><b id="statMsg">0</b><span>留言总数</span></div>
-        <div class="stat"><b id="statLikes">0</b><span>总点赞</span></div>
-        <div class="stat"><b id="statPeople">0</b><span>参与人数</span></div>
-      </div>
       <div class="panel top3">
         <h3>🏆 人气榜 TOP 3</h3>
         <div id="topList"><div class="empty-note">还没有人点赞，榜单虚位以待</div></div>
       </div>
-      <div class="panel cheers">
-        <div class="big">🥂 干杯榜 TOP3</div>
-        <div id="tableCheersList" style="margin-top:10px;font-size:24px;line-height:1.7">暂无干杯</div>
-      </div>
-      <div class="panel steps">
-        <h3>如何参与</h3>
-        <ol>
-          <li data-n="1">手机扫码进入留言页</li>
-          <li data-n="2">填写姓名，写一句祝福发送</li>
-          <li data-n="3">留言实时上墙，还能点赞、撒花、鼓掌</li>
-        </ol>
+      <div class="panel top3">
+        <h3>🥂 干杯榜 TOP 3</h3>
+        <div id="tableCheersList"><div class="empty-note">还没有敬酒，榜单虚位以待</div></div>
       </div>
     </aside>
   </div>
@@ -293,8 +280,8 @@
       var div = document.createElement("div");
       div.className = "row";
       div.innerHTML = '<span class="medal">' + TOP_MEDALS[i] + '</span>' +
-        '<span class="t-name">' + esc(m.displayName || m.name) + "</span>" +
         '<span class="t-snip">' + esc(snip) + "</span>" +
+        '<span class="t-name">' + esc(m.displayName || m.name) + "</span>" +
         '<span class="t-likes">❤️ ' + (m.likes || 0) + "</span>";
       host.appendChild(div);
     });
@@ -307,11 +294,16 @@
     if (sig === tableCheersSig) return;
     tableCheersSig = sig;
     var medals = ["🥇", "🥈", "🥉"];
-    $("tableCheersList").innerHTML = (list && list.length)
-      ? list.map(function (x, i) {
-          return "<div>" + medals[i] + " 第 " + x.table + " 桌 · <b>" + x.count + "</b> 杯</div>";
-        }).join("")
-      : "暂无干杯";
+    var host = $("tableCheersList");
+    if (!list || !list.length) {
+      host.innerHTML = '<div class="empty-note">还没有敬酒，榜单虚位以待</div>';
+      return;
+    }
+    host.innerHTML = list.map(function (x, i) {
+      return '<div class="row"><span class="medal">' + medals[i] + '</span>' +
+        '<span class="t-snip">第 ' + x.table + ' 桌</span>' +
+        '<span class="t-likes">🍻 ' + x.count + ' 杯</span></div>';
+    }).join("");
   }
 
   // ---------- 霸屏遮罩：轮询返回 spotlight 就显示，返回 null 就收起 ----------
@@ -370,13 +362,13 @@
           " · 请上台互动，领取小礼品！";
         burst("firework", 40);
       } else if (call.kind === "cheers_top" && call.top) {
-        $("callBadge").textContent = "🏆 干杯桌榜 TOP3";
+        $("callBadge").textContent = "🏆 干杯榜 TOP3";
         big.style.fontSize = "72px";
         var medals = ["🥇", "🥈", "🥉"];
         big.textContent = call.top.map(function (x, i) {
           return medals[i] + " 第 " + x.table + " 桌 · " + x.count + " 杯";
         }).join("\n");
-        $("callSub").textContent = "前三名的桌，全桌一起干一杯！🍻";
+        $("callSub").textContent = "干杯最多的三桌，全桌一起干一杯！🍻";
         burst("firework", 40);
       } else {
         $("callBadge").textContent = "🍻 隔空敬酒";
@@ -781,7 +773,6 @@
     S.pollCount++;
     var url = "/api/wall?since=" + S.lastId + "&effectsSince=" + S.lastEffectId;
     if (S.pollCount % 10 === 0) url += "&likes=1";   // 每 20 秒刷新一次卡片点赞数（原地更新）
-    if (S.pollCount % 15 === 0) url += "&stats=1";   // 每 30 秒刷新一次参与人数
     fetchJSON(url, 8000).then(function (d) {
       S.inFlight = false;
       if (!d || !d.ok) { schedulePoll(2000); return; }
@@ -793,9 +784,6 @@
       });
       (d.likeCounts || []).forEach(function (x) { updateLike(x.id, x.likes); });
       if (d.totals) {
-        $("statMsg").textContent = d.totals.messages;
-        $("statLikes").textContent = d.totals.likes;
-        if (d.totals.participants != null) $("statPeople").textContent = d.totals.participants;
         renderTableCheers(d.tableCheers || []);
       }
       renderTop(d.topLiked || []);

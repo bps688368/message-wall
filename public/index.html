@@ -145,11 +145,7 @@
 
     <section class="card">
       <h2>✍️ 写一句祝福上墙</h2>
-      <div class="seg" role="group" aria-label="发布方式">
-        <button type="button" class="seg-btn active" id="segReal">实名发布</button>
-        <button type="button" class="seg-btn" id="segAnon">匿名发布</button>
-      </div>
-      <p class="sub" id="anonHint" style="margin-top:8px">实名发布：大屏幕显示你的姓名。</p>
+      <p class="sub" style="margin-top:8px">写好后选一种方式发布：实名显示姓名，匿名只显示花名（没起花名显示“匿名嘉宾”）。</p>
       <label class="f" for="contentInput">你的留言（最多 100 字）</label>
       <textarea id="contentInput" maxlength="100" placeholder="写下想对晶丰明源、对伙伴们说的话…"></textarea>
       <div class="counter"><span id="charCount">0</span>/100</div>
@@ -160,7 +156,10 @@
         <button type="button" class="chip">明年更好！</button>
         <button type="button" class="chip">干杯！</button>
       </div>
-      <button class="btn" type="button" id="sendBtn">发送上墙 🚀</button>
+      <div style="display:flex;gap:10px">
+        <button class="btn" type="button" id="sendRealBtn" style="flex:1">实名发布 🚀</button>
+        <button class="btn gold" type="button" id="sendAnonBtn" style="flex:1">匿名发布 🎭</button>
+      </div>
       <div class="okmsg" id="sendOk"></div>
       <div class="err" id="sendErr"></div>
     </section>
@@ -173,17 +172,16 @@
         <button type="button" class="fx-btn" data-type="flower"><span class="ico">🌸</span><span class="lbl">撒花</span></button>
         <button type="button" class="fx-btn" data-type="applause"><span class="ico">👏</span><span class="lbl">鼓掌</span></button>
       </div>
-      <button class="btn gold" type="button" id="cheersBtn" style="margin-top:12px">🥂 干杯！</button>
       <div style="margin-top:14px">
-        <div style="font-weight:800">🥂 干杯榜 TOP3</div>
-        <div id="tableCheersList" style="margin-top:6px;line-height:1.9">暂无干杯，快敬一杯上榜吧</div>
+        <div style="font-weight:800">🍻 干杯榜 TOP3</div>
+        <div id="tableCheersList" style="margin-top:6px;line-height:1.9">暂无敬酒，快敬别桌一杯吧</div>
       </div>
       <label class="f" for="toastTableInput" style="margin-top:16px">🍻 敬其他桌一杯</label>
       <div style="display:flex;gap:10px">
         <input type="number" id="toastTableInput" min="1" max="99" inputmode="numeric" placeholder="桌号，如：8" autocomplete="off" style="flex:1">
         <button class="btn" type="button" id="toastTableBtn" style="flex:1;margin-top:0">敬这一桌 🍻</button>
       </div>
-      <p class="sub" style="margin-top:8px">敬酒会算进对方桌的干杯数，大屏幕还会全屏展示敬酒画面。</p>
+      <p class="sub" style="margin-top:8px">敬酒会算进对方桌的被敬酒数量，大屏幕还会全屏展示敬酒画面。</p>
       <div class="okmsg" id="toastOk"></div>
       <div class="err" id="toastErr"></div>
     </section>
@@ -196,10 +194,10 @@
 
     <div class="stats" id="statsLine">已有 <b id="statMsg">0</b> 条留言 · <b id="statLikes">0</b> 个赞</div>
 
-    <section class="card" id="mineCard">
-      <h2>📝 我的留言</h2>
-      <p class="sub" id="mineEmpty">你发送的留言会出现在这里；被主持人精选后会登上精选大屏 ✨</p>
-      <div id="mineList"></div>
+    <section class="card" id="liveCard">
+      <h2>💬 实时留言</h2>
+      <p class="sub" id="liveEmpty">大家的留言会实时出现在这里，和大屏幕同步；点 ❤️ 给喜欢的留言点赞。</p>
+      <div id="liveList" style="max-height:420px;overflow-y:auto"></div>
     </section>
   </section>
 
@@ -228,6 +226,7 @@
     heartbeatTimer: null,
     topSig: "",
     topOpen: true,
+    lastMsgId: 0,
   };
   try {
     S.name = localStorage.getItem("wall_name") || "";
@@ -302,23 +301,6 @@
     showMain();
   });
 
-  // ---------- 实名 / 匿名切换（默认实名；匿名只影响大屏幕显示，后台仍存实名） ----------
-  function refreshSeg() {
-    $("segReal").classList.toggle("active", !S.anonymous);
-    $("segAnon").classList.toggle("active", S.anonymous);
-    $("anonHint").textContent = S.anonymous
-      ? "匿名发布：大屏幕只显示你的花名（没起花名就显示“匿名嘉宾”）；姓名仍需填写，仅后台可见，用于管理。"
-      : "实名发布：大屏幕显示你的姓名（花名不显示）。";
-  }
-  $("segReal").addEventListener("click", function () { setAnon(false); });
-  $("segAnon").addEventListener("click", function () { setAnon(true); });
-  function setAnon(v) {
-    S.anonymous = !!v;
-    try { localStorage.setItem("wall_anonymous", S.anonymous ? "1" : "0"); } catch (e) {}
-    refreshSeg();
-  }
-  refreshSeg();
-
   // ---------- 写留言 ----------
   $("contentInput").addEventListener("input", function () {
     $("charCount").textContent = [...$("contentInput").value].length;
@@ -333,58 +315,53 @@
   });
   function refreshSendBtn() {
     var left = Math.ceil((S.cooldownUntil - Date.now()) / 1000);
-    if (S.sending) { $("sendBtn").disabled = true; $("sendBtn").textContent = "发送中…"; return; }
-    if (left > 0) {
-      $("sendBtn").disabled = true;
-      $("sendBtn").textContent = "请 " + left + " 秒后再发";
-      setTimeout(refreshSendBtn, 1000);
-    } else {
-      $("sendBtn").disabled = false;
-      $("sendBtn").textContent = "发送上墙 🚀";
-    }
+    var dis = S.sending || left > 0;
+    $("sendRealBtn").disabled = dis;
+    $("sendAnonBtn").disabled = dis;
+    $("sendRealBtn").textContent = S.sending ? "发送中…" : left > 0 ? "请 " + left + " 秒后再发" : "实名发布 🚀";
+    $("sendAnonBtn").textContent = S.sending ? "发送中…" : left > 0 ? "请 " + left + " 秒后再发" : "匿名发布 🎭";
+    if (!S.sending && left > 0) setTimeout(refreshSendBtn, 1000);
   }
-  $("sendBtn").addEventListener("click", function () {
+  function sendMessage(anonymous) {
     if (S.sending) return;
     var content = $("contentInput").value.trim();
     if (!content) { $("sendErr").textContent = "留言内容不能为空。"; return; }
     if ([...content].length > 100) { $("sendErr").textContent = "留言最多 100 个字。"; return; }
     $("sendErr").textContent = ""; $("sendOk").textContent = "";
     S.sending = true; refreshSendBtn();
-    // 乐观 UI：先在“我的留言”里占位
-    var tempId = "tmp-" + Date.now();
-    addMineItem({ id: tempId, content: content, likes: 0, featured: 0, pending: true });
     fetchJSON("/api/message", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: S.name, nickname: S.nickname, tableNo: S.tableNo, content: content, anonymous: S.anonymous ? 1 : 0, token: S.token }),
+      body: JSON.stringify({ name: S.name, nickname: S.nickname, tableNo: S.tableNo, content: content, anonymous: anonymous ? 1 : 0, token: S.token }),
     }).then(function (d) {
       S.sending = false;
       if (!d || !d.ok) {
-        removeMineItem(tempId);
         $("sendErr").textContent = (d && d.error) || "发送失败，请检查网络后重试。";
         refreshSendBtn();
         return;
       }
-      removeMineItem(tempId);
       S.myIds.unshift(d.message.id);
       S.myIds = S.myIds.slice(0, 20);
       saveMyIds();
-      addMineItem(d.message, true);
+      addLiveItem(d.message);
+      if (d.message.id > S.lastMsgId) S.lastMsgId = d.message.id;
       $("contentInput").value = "";
       $("charCount").textContent = "0";
       $("sendOk").innerHTML = '<span class="sent-mark">已上墙 ✓ 大屏幕正在展示你的留言</span>';
       S.cooldownUntil = Date.now() + 8000;
       refreshSendBtn();
-      var r = $("sendBtn").getBoundingClientRect();
+      var btn = anonymous ? $("sendAnonBtn") : $("sendRealBtn");
+      var r = btn.getBoundingClientRect();
       localBurst(r.left + r.width / 2, r.top, "❤️", 10);
-      pollNow(); // 立即刷新一次统计数字
+      pollNow();
     }).catch(function () {
       S.sending = false;
-      removeMineItem(tempId);
       $("sendErr").textContent = "网络异常，发送失败，请重试。";
       refreshSendBtn();
     });
-  });
+  }
+  $("sendRealBtn").addEventListener("click", function () { sendMessage(false); });
+  $("sendAnonBtn").addEventListener("click", function () { sendMessage(true); });
 
   // ---------- 特效按钮（1.5 秒冷却，手机端节流） ----------
   var fxCooldown = {};
@@ -407,34 +384,6 @@
     });
   });
 
-  // ---------- 干杯按钮（5 秒冷却，与后端限流一致） ----------
-  function refreshCheersBtn() {
-    var left = Math.ceil((S.cheersCooldownUntil - Date.now()) / 1000);
-    if (left > 0) {
-      $("cheersBtn").disabled = true;
-      $("cheersBtn").textContent = "🥂 请 " + left + " 秒后再干杯";
-      setTimeout(refreshCheersBtn, 1000);
-    } else {
-      $("cheersBtn").disabled = false;
-      $("cheersBtn").textContent = "🥂 干杯！";
-    }
-  }
-  $("cheersBtn").addEventListener("click", function () {
-    if ($("cheersBtn").disabled) return;
-    S.cheersCooldownUntil = Date.now() + 5000;
-    refreshCheersBtn();
-    var r = $("cheersBtn").getBoundingClientRect();
-    localBurst(r.left + r.width / 2, r.top, "🥂", 12);
-    fetchJSON("/api/cheers", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ token: S.token, tableNo: S.tableNo }),
-    }).then(function (d) {
-      if (d && d.ok) {
-        pollNow();
-      }
-    }).catch(function () { /* 干杯丢了不打扰用户，下次轮询会补 */ });
-  });
   $("toastTableBtn").addEventListener("click", function () {
     var toTable = Number($("toastTableInput").value);
     $("toastOk").textContent = ""; $("toastErr").textContent = "";
@@ -455,7 +404,7 @@
       $("toastTableBtn").disabled = false;
       if (d && d.ok) {
         $("toastOk").textContent = "🍻 已敬第 " + toTable + " 桌一杯！" +
-          (d.shown ? "大屏幕正在全屏展示" : "已算进第 " + toTable + " 桌的干杯数");
+          (d.shown ? "大屏幕正在全屏展示" : "已算进第 " + toTable + " 桌的被敬酒数量");
         pollNow();
       } else {
         $("toastErr").textContent = (d && d.error) || "敬酒失败，请稍后再试。";
@@ -475,7 +424,7 @@
       ? list.map(function (x, i) {
           return "<div>" + medals[i] + " 第 " + x.table + " 桌 · <b>" + x.count + "</b> 杯</div>";
         }).join("")
-      : "暂无干杯，快敬一杯上榜吧";
+      : "暂无敬酒，快敬别桌一杯吧";
   }
 
   // ---------- 人气榜（可折叠；签名变化才重建这 3 行） ----------
@@ -496,38 +445,42 @@
       var div = document.createElement("div");
       div.className = "top-row";
       div.innerHTML = '<span class="medal">' + TOP_MEDALS[i] + '</span>' +
-        '<span class="t-name">' + esc(m.displayName || m.name) + "</span>" +
+        '<span class="t-name">' + esc(m.content) + "</span>" +
         '<span class="t-likes">❤️ ' + (m.likes || 0) + "</span>";
       host.appendChild(div);
     });
     $("topEmpty").style.display = (list && list.length) ? "none" : "";
   }
 
-  // ---------- 我的留言列表（只增量更新，不重建） ----------
-  var mineById = {};
-  function addMineItem(m, prepend) {
-    if (mineById[m.id]) return;
-    // “我的留言”显示观众看到的 displayName，并标注是实名还是匿名发布
-    var shown = m.pending
-      ? (S.anonymous ? (S.nickname || "匿名嘉宾") : S.name)
-      : (m.displayName || m.name || S.name);
-    var idLabel = esc(shown) + (m.pending ? "" : (m.anonymous ? " · 匿名发布" : " · 实名发布"));
+  // ---------- 实时留言：与大屏同步，时间顺序（新在下），可点赞任何人的留言 ----------
+  var liveById = {};
+  function addLiveItem(m) {
+    if (liveById[m.id]) { updateLiveItem(m); return; }
     var div = document.createElement("div");
     div.className = "mine-item";
     div.setAttribute("data-id", m.id);
+    var mine = S.myIds.indexOf(m.id) >= 0;
     div.innerHTML =
-      '<div class="row1"><span>' + (m.pending ? "发送中…" : "已上墙") + ' · <span class="id-tag">' + idLabel + "</span></span>" +
+      '<div class="row1"><span><span class="id-tag">' + esc(m.displayName || m.name) + "</span>" +
+      (mine ? " · 我的" : "") + "</span>" +
       '<span><button type="button" class="like-btn" data-id="' + esc(m.id) + '">❤️ <span class="like-n">' + (m.likes || 0) + "</span></button></span></div>" +
       '<div class="txt">' + esc(m.content) + "</div>" +
       (m.featured ? '<div style="margin-top:6px"><span class="badge">✨ 已精选 · 登上精选大屏</span></div>' : "");
-    if (prepend && $("mineList").firstChild) $("mineList").insertBefore(div, $("mineList").firstChild);
-    else $("mineList").appendChild(div);
-    mineById[m.id] = div;
-    $("mineEmpty").style.display = "none";
+    var host = $("liveList");
+    var nearBottom = host.scrollHeight - host.scrollTop - host.clientHeight < 80;
+    host.appendChild(div);
+    liveById[m.id] = div;
+    while (host.children.length > 100) {
+      var first = host.firstChild;
+      delete liveById[first.getAttribute("data-id")];
+      first.remove();
+    }
+    $("liveEmpty").style.display = "none";
+    if (nearBottom) host.scrollTop = host.scrollHeight;
     var likeBtn = div.querySelector(".like-btn");
     likeBtn.addEventListener("click", function () {
-      if (likeBtn.disabled || String(m.id).indexOf("tmp-") === 0) return;
-      likeBtn.disabled = true; // 手机端 1 秒节流，后端不做去重
+      if (likeBtn.disabled) return;
+      likeBtn.disabled = true;
       setTimeout(function () { likeBtn.disabled = false; }, 1000);
       fetchJSON("/api/like", {
         method: "POST",
@@ -542,19 +495,11 @@
       }).catch(function () {});
     });
   }
-  function removeMineItem(id) {
-    var el = mineById[id];
-    if (el) { el.remove(); delete mineById[id]; }
-    if (!$("mineList").children.length) $("mineEmpty").style.display = "";
-  }
-  function updateMine(m) {
-    var el = mineById[m.id];
+  function updateLiveItem(m) {
+    var el = liveById[m.id];
     if (!el) return;
     var n = el.querySelector(".like-n");
     if (n) n.textContent = m.likes || 0;
-    var txt = el.querySelector(".txt");
-    // 占位项（“加载中…”）第一次拿到真实内容时补上
-    if (txt && m.content && txt.textContent !== m.content) txt.textContent = m.content;
     var badge = el.querySelector(".badge");
     if (m.featured && !badge) {
       var d = document.createElement("div");
@@ -568,7 +513,9 @@
   function pollTick() {
     if (S.pollInFlight) { schedulePoll(3000); return; }
     S.pollInFlight = true;
-    var url = "/api/wall?lite=1" + (S.myIds.length ? "&ids=" + S.myIds.join(",") : "");
+    var visibleIds = Object.keys(liveById).slice(-20);
+    var url = "/api/wall?since=" + S.lastMsgId + "&effectsSince=" + S.lastEffectId +
+      (visibleIds.length ? "&ids=" + visibleIds.join(",") : "");
     fetchJSON(url, null, 8000).then(function (d) {
       S.pollInFlight = false;
       if (!d || !d.ok) { schedulePoll(3000); return; }
@@ -580,23 +527,14 @@
         renderTableCheers(d.tableCheers || []);
       }
       renderTop(d.topLiked || []);
-      (d.mine || []).forEach(function (m) {
-        if (mineById[m.id]) updateMine(m);
-        else if (S.myIds.indexOf(m.id) >= 0) addMineItem(m, true);
+      (d.messages || []).forEach(function (m) {
+        addLiveItem(m);
+        if (m.id > S.lastMsgId) S.lastMsgId = m.id;
       });
-      // 没回来的“我”的留言 = 已被管理员隐藏或删除，清理占位并从本机记录里去掉
-      var seen = {};
-      (d.mine || []).forEach(function (m) { seen[m.id] = true; });
-      S.myIds = S.myIds.filter(function (id) {
-        if (seen[id]) return true;
-        var el = mineById[id];
-        if (el && el.querySelector(".txt") && el.querySelector(".txt").textContent === "（加载中…）") {
-          removeMineItem(id);
-          return false;
-        }
-        return true;
+      (d.mine || []).forEach(updateLiveItem);
+      (d.effects || []).forEach(function (e) {
+        if (e.id > S.lastEffectId) S.lastEffectId = e.id;
       });
-      saveMyIds();
       schedulePoll(3000);
     }).catch(function () {
       S.pollInFlight = false;
@@ -624,8 +562,6 @@
     $("tableInput").value = S.tableNo;
     $("nicknameInput").value = S.nickname;
     showMain();
-    // 恢复“我发过的留言”占位（点赞/精选状态由第一次轮询补上）
-    S.myIds.forEach(function (id) { addMineItem({ id: id, content: "（加载中…）", likes: 0, featured: 0 }); });
   } else if (S.name) {
     $("nameInput").value = S.name;
     $("nicknameInput").value = S.nickname;

@@ -121,19 +121,19 @@
     </div>
 
     <div class="card">
-      <h2>🎁 幸运留言 · 🍻 干杯桌榜（大屏全屏展示 12 秒）</h2>
+      <h2>🎁 幸运留言 · 🍻 干杯榜（大屏全屏展示 12 秒）</h2>
       <p class="sub" style="text-align:left">幸运留言：点下面按钮从<b>精选留言</b>里随机抽一条上大屏，邀请留言人上台互动领小礼品；想指定哪条，就在下方留言列表里对那条精选留言点「🎁 选为幸运留言」。桌号平时不显示在留言墙上，只在这里和干杯榜出现。</p>
       <div class="toolbar" style="margin-top:12px">
         <button class="btn gold" type="button" id="luckyMsgBtn">🎁 随机抽幸运留言</button>
       </div>
-      <p class="sub" style="text-align:left;margin-top:14px">干杯桌榜：大家手机点干杯按桌累计，后台也可以为某个桌号点干杯 +1；公布前三名时大屏全屏展示，请这三桌全桌一起喝一杯。</p>
+      <p class="sub" style="text-align:left;margin-top:14px">干杯榜：大家手机敬别桌的酒按被敬桌累计，后台也可以为某个桌号敬酒 +1；公布前三名时大屏全屏展示，请这三桌全桌一起喝一杯。</p>
       <div class="toolbar" style="margin-top:10px">
         <input type="number" id="cheersTableInput" min="1" max="99" inputmode="numeric" placeholder="桌号" style="width:110px">
-        <button class="btn" type="button" id="tableCheersBtn">🍻 为这桌干杯 +1</button>
-        <button class="btn gold" type="button" id="cheersTopBtn">🏆 公布干杯 TOP3</button>
+        <button class="btn" type="button" id="tableCheersBtn">🍻 为这桌敬酒 +1</button>
+        <button class="btn gold" type="button" id="cheersTopBtn">🏆 公布被敬酒 TOP3</button>
       </div>
       <div class="okmsg" id="tableCallOk"></div>
-      <p class="sub" style="text-align:left;margin-top:10px">🥂 各桌干杯榜：<span id="tableCheersList">暂无</span></p>
+      <p class="sub" style="text-align:left;margin-top:10px">🍻 各桌干杯榜：<span id="tableCheersList">暂无</span></p>
     </div>
 
     <div class="card">
@@ -332,7 +332,7 @@
     });
   });
 
-  // ---------- 幸运留言 / 干杯桌榜 ----------
+  // ---------- 幸运留言 / 干杯榜 ----------
   function luckyMessage(id) {
     fetchJSON("/api/admin/lucky-message", {
       method: "POST", headers: headers(),
@@ -351,14 +351,14 @@
     fetchJSON("/api/admin/table-cheers", {
       method: "POST", headers: headers(), body: JSON.stringify({ table: t }),
     }).then(function (d) {
-      if (d && d.ok) { $("tableCallOk").textContent = "🍻 已为第 " + d.table + " 桌干杯 +1"; pollNow(); }
+      if (d && d.ok) { $("tableCallOk").textContent = "🍻 已为第 " + d.table + " 桌敬酒 +1"; pollNow(); }
       else $("dashErr").textContent = (d && d.error) || "操作失败。";
     }).catch(function () { $("dashErr").textContent = "网络异常，操作失败。"; });
   });
   $("cheersTopBtn").addEventListener("click", function () {
     fetchJSON("/api/admin/cheers-top", { method: "POST", headers: headers() }).then(function (d) {
       if (d && d.ok) {
-        $("tableCallOk").textContent = "🏆 干杯 TOP3 已上大屏：" +
+        $("tableCallOk").textContent = "🏆 被敬酒 TOP3 已上大屏：" +
           d.top.map(function (x) { return "第" + x.table + "桌 " + x.count + "杯"; }).join("、");
         pollNow();
       } else $("dashErr").textContent = (d && d.error) || "操作失败。";
