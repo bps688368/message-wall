@@ -493,7 +493,8 @@
           if (a3.kind !== "bps") continue;
           if (a3.size < 0.95) continue;
           var gr = a3.size * 2.6 * (0.85 + 0.3 * pulse);
-          ctx.rect(a3.x - gr, a3.y - gr, gr * 2, gr * 2);
+          ctx.moveTo(a3.x + gr, a3.y);
+          ctx.arc(a3.x, a3.y, gr, 0, Math.PI * 2);
         }
         ctx.fill();
         ctx.globalAlpha = isBps ? (0.48 + 0.52 * (Number(grp.bucket.slice(3)) / 3)) * (0.86 + 0.14 * pulse) : 1;
@@ -509,7 +510,8 @@
             r = Math.max(0.55, a4.size * (0.26 + a4.life * 0.30));
             if (a4.glitter) r *= 0.55 + 0.85 * Math.abs(Math.sin(now / 55 + a4.x * 0.4));
           }
-          ctx.rect(a4.x - r, a4.y - r, r * 2, r * 2);
+          ctx.moveTo(a4.x + r, a4.y);
+          ctx.arc(a4.x, a4.y, r, 0, Math.PI * 2);
         }
         ctx.fill();
       }
