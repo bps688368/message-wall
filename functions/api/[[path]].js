@@ -38,6 +38,23 @@ export function parseTableNo(v) {
   const n = Number(v);
   return Number.isInteger(n) && n >= 1 && n <= 99 ? n : null;
 }
+// 各桌干杯计数器表（table_cheers）：干杯时顺手 +1，榜单只读前几行，
+// 手机/投屏高频轮询也不扫 cheers 全表。
+async function bumpTableCheers(db, tableNo) {
+  if (!tableNo) return;
+  const r = await db.prepare(
+    "UPDATE table_cheers SET count = count + 1 WHERE table_no = ?"
+  ).bind(tableNo).run();
+  if (!r.meta || !r.meta.changes) {
+    await db.prepare("INSERT INTO table_cheers (table_no, count) VALUES (?, 1)").bind(tableNo).run();
+  }
+}
+async function readTableCheers(db, limit) {
+  const rows = (await db.prepare(
+    "SELECT table_no, count FROM table_cheers ORDER BY count DESC, table_no ASC LIMIT " + limit
+  ).bind().all()).results;
+  return rows.filter((r) => r.count > 0).map((r) => ({ table: r.table_no, count: r.count }));
+}
 
 // 纯函数：校验留言（便于单元测试，不碰数据库）。
 // 返回 { ok:true, name, nickname, content } 或 { ok:false, error }。
@@ -237,6 +254,7 @@ async function apiWall(db, url) {
     "SELECT * FROM effects WHERE id > ? ORDER BY id ASC LIMIT 20"
   ).bind(effectsSince).all();
   const spotlight = await getSpotlight(db, totals, now);
+  const tableCheers = await readTableCheers(db, 3);
   let tableCall = null;
   if (totals.callKind && totals.callUntil && totals.callUntil > now) {
     tableCall = { table: totals.callTable, kind: totals.callKind, until: totals.callUntil };
@@ -263,7 +281,7 @@ async function apiWall(db, url) {
     status: totals.status,
     truthMode: totals.truthMode,
     revealId: totals.revealId,
-    spotlight, tableCall,
+    spotlight, tableCall, tableCheers,
     serverNow: now,
   });
 }
@@ -312,6 +330,7 @@ async function apiCheers(db, body) {
   }
   await ensureWallState(db, now);
   await db.prepare("INSERT INTO cheers (sender_token, table_no, created_at) VALUES (?, ?, ?)").bind(token, tableNo, now).run();
+  await bumpTableCheers(db, tableNo);
   const before = (await readTotals(db)).totalCheers;
   await db.prepare("UPDATE wall_state SET total_cheers = total_cheers + 1, updated_at = ? WHERE id = 1").bind(now).run();
   const total = before + 1;
@@ -346,6 +365,7 @@ async function apiTableToast(db, body) {
   await ensureWallState(db, now);
   await db.prepare("INSERT INTO cheers (sender_token, table_no, created_at) VALUES (?, ?, ?)")
     .bind(token, toTable, now).run();
+  await bumpTableCheers(db, toTable);
   const totals = await readTotals(db);
   await db.prepare("UPDATE wall_state SET total_cheers = total_cheers + 1, updated_at = ? WHERE id = 1").bind(now).run();
   await db.prepare("INSERT INTO effects (type, count, created_at) VALUES ('applause', 30, ?)").bind(now).run();
@@ -374,14 +394,7 @@ async function adminDashboard(db) {
   const { results } = await db.prepare(
     "SELECT * FROM messages ORDER BY created_at DESC, id DESC LIMIT 200"
   ).bind().all();
-  const cheersRows = (await db.prepare(
-    "SELECT table_no FROM cheers WHERE table_no IS NOT NULL LIMIT 5000"
-  ).bind().all()).results;
-  const byTable = {};
-  for (const r of cheersRows) byTable[r.table_no] = (byTable[r.table_no] || 0) + 1;
-  const tableCheers = Object.keys(byTable)
-    .map((t) => ({ table: Number(t), count: byTable[t] }))
-    .sort((a, b) => b.count - a.count || a.table - b.table).slice(0, 10);
+  const tableCheers = await readTableCheers(db, 10);
   const totals = await readTotals(db);
   const stats = {
     total: totals.messages,
@@ -512,6 +525,7 @@ async function adminTableCheersAdd(db, body) {
   await ensureWallState(db, now);
   await db.prepare("INSERT INTO cheers (sender_token, table_no, created_at) VALUES (?, ?, ?)")
     .bind("admin-" + now, table, now).run();
+  await bumpTableCheers(db, table);
   const before = (await readTotals(db)).totalCheers;
   await db.prepare("UPDATE wall_state SET total_cheers = total_cheers + 1, updated_at = ? WHERE id = 1").bind(now).run();
   if (CHEERS_MILESTONES.includes(before + 1)) {
@@ -522,14 +536,7 @@ async function adminTableCheersAdd(db, body) {
 
 async function adminCheersTop(db) {
   // 公布干杯数量最多的前三桌，全屏展示，请这三桌全桌一起喝一杯。
-  const rows = (await db.prepare(
-    "SELECT table_no FROM cheers WHERE table_no IS NOT NULL LIMIT 5000"
-  ).bind().all()).results;
-  const byTable = {};
-  for (const r of rows) byTable[r.table_no] = (byTable[r.table_no] || 0) + 1;
-  const top = Object.keys(byTable)
-    .map((t) => ({ table: Number(t), count: byTable[t] }))
-    .sort((a, b) => b.count - a.count || a.table - b.table).slice(0, 3);
+  const top = await readTableCheers(db, 3);
   if (!top.length) return fail("还没有桌号干杯记录，先让大家扫码登记桌号并点干杯。");
   const now = Date.now();
   await ensureWallState(db, now);
@@ -558,6 +565,7 @@ async function adminClear(db) {
   await db.prepare("DELETE FROM messages").run();
   await db.prepare("DELETE FROM effects").run();
   await db.prepare("DELETE FROM cheers").run();
+  await db.prepare("DELETE FROM table_cheers").run();
   await db.prepare(
     "UPDATE wall_state SET total_messages = 0, total_likes = 0, total_hearts = 0, total_flowers = 0, total_cheers = 0, truth_mode = 0, reveal_id = NULL, spotlight_id = NULL, spotlight_until = NULL, call_table = NULL, call_kind = NULL, call_until = NULL, call_msg_id = NULL, call_data = NULL, updated_at = ? WHERE id = 1"
   ).bind(now).run();
