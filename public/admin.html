@@ -121,6 +121,22 @@
     </div>
 
     <div class="card">
+      <h2>🎁 幸运留言 · 🍻 干杯桌榜（大屏全屏展示 12 秒）</h2>
+      <p class="sub" style="text-align:left">幸运留言：点下面按钮从<b>精选留言</b>里随机抽一条上大屏，邀请留言人上台互动领小礼品；想指定哪条，就在下方留言列表里对那条精选留言点「🎁 选为幸运留言」。桌号平时不显示在留言墙上，只在这里和干杯榜出现。</p>
+      <div class="toolbar" style="margin-top:12px">
+        <button class="btn gold" type="button" id="luckyMsgBtn">🎁 随机抽幸运留言</button>
+      </div>
+      <p class="sub" style="text-align:left;margin-top:14px">干杯桌榜：大家手机点干杯按桌累计，后台也可以为某个桌号点干杯 +1；公布前三名时大屏全屏展示，请这三桌全桌一起喝一杯。</p>
+      <div class="toolbar" style="margin-top:10px">
+        <input type="number" id="cheersTableInput" min="1" max="99" inputmode="numeric" placeholder="桌号" style="width:110px">
+        <button class="btn" type="button" id="tableCheersBtn">🍻 为这桌干杯 +1</button>
+        <button class="btn gold" type="button" id="cheersTopBtn">🏆 公布干杯 TOP3</button>
+      </div>
+      <div class="okmsg" id="tableCallOk"></div>
+      <p class="sub" style="text-align:left;margin-top:10px">🥂 各桌干杯榜：<span id="tableCheersList">暂无</span></p>
+    </div>
+
+    <div class="card">
       <div class="toolbar">
         <h2 style="margin:0">📝 留言管理（最新在前）</h2>
         <span class="spacer"></span>
@@ -216,6 +232,10 @@
     $("truthState").textContent = S.truthMode
       ? "当前：已开启 🎭 精选大屏只轮播匿名留言" + (S.revealId ? " · 正在揭晓第 " + S.revealId + " 条" : "")
       : "当前：未开启（精选大屏正常轮播全部精选留言）";
+    var tc = d.tableCheers || [];
+    $("tableCheersList").textContent = tc.length
+      ? tc.map(function (x, i) { return (i + 1) + ". 第" + x.table + "桌 " + x.count + "杯"; }).join("　")
+      : "暂无";
     var list = d.messages || [];
     var sig = signatureOf(d);
     if (sig === S.signature) return; // 没变化：不重建列表
@@ -234,6 +254,7 @@
       var seen = "观众看到：" + esc(m.displayName || m.name);
       div.innerHTML =
         '<div class="meta"><b>' + esc(m.name) + "</b>" +
+        (m.tableNo ? '<span>第 ' + m.tableNo + ' 桌</span>' : "") +
         (m.nickname ? '<span>花名“' + esc(m.nickname) + "”</span>" : "") +
         (m.anonymous ? '<span class="badge anon">匿名发布</span>' : "") +
         (m.featured ? '<span class="badge gold">✨ 已精选</span>' : "") +
@@ -245,6 +266,7 @@
           '<button type="button" class="btn small ' + (m.featured ? "ghost" : "gold") + '" data-op="feature" data-id="' + m.id + '" data-v="' + (m.featured ? 0 : 1) + '">' + (m.featured ? "取消精选" : "⭐ 精选") + "</button>" +
           '<button type="button" class="btn small ghost" data-op="hide" data-id="' + m.id + '" data-v="' + (m.hidden ? 0 : 1) + '">' + (m.hidden ? "恢复显示" : "隐藏") + "</button>" +
           (m.hidden ? "" : '<button type="button" class="btn small" data-op="spotlight" data-id="' + m.id + '">🌟 霸屏 10 秒</button>') +
+          (m.featured && !m.hidden ? '<button type="button" class="btn small gold" data-op="lucky" data-id="' + m.id + '">🎁 选为幸运留言</button>' : "") +
           (m.anonymous && m.featured && !m.hidden
             ? '<button type="button" class="btn small gold" data-op="reveal" data-id="' + m.id + '" data-v="' + (S.revealId === m.id ? 0 : 1) + '">' + (S.revealId === m.id ? "隐藏身份" : "🎭 揭晓身份") + "</button>"
             : "") +
@@ -260,6 +282,7 @@
     if (!t || !t.getAttribute("data-op")) return;
     var op = t.getAttribute("data-op");
     var id = Number(t.getAttribute("data-id"));
+    if (op === "lucky") { luckyMessage(id); return; }
     if (op === "delete") {
       if (!confirm("确定删除这条留言吗？删除后无法恢复。")) return;
       fetchJSON("/api/admin/message?id=" + id, { method: "DELETE", headers: headers() }).then(function (d) {
@@ -307,6 +330,39 @@
         else $("dashErr").textContent = (d && d.error) || "发送失败。";
       }).catch(function () { btn.disabled = false; $("dashErr").textContent = "网络异常，发送失败。"; });
     });
+  });
+
+  // ---------- 幸运留言 / 干杯桌榜 ----------
+  function luckyMessage(id) {
+    fetchJSON("/api/admin/lucky-message", {
+      method: "POST", headers: headers(),
+      body: JSON.stringify(id ? { id: id } : {}),
+    }).then(function (d) {
+      if (d && d.ok) {
+        $("tableCallOk").textContent = "🎁 幸运留言已上大屏：「" + d.message.content + "」—— " + d.message.name;
+        pollNow();
+      } else $("dashErr").textContent = (d && d.error) || "操作失败。";
+    }).catch(function () { $("dashErr").textContent = "网络异常，操作失败。"; });
+  }
+  $("luckyMsgBtn").addEventListener("click", function () { luckyMessage(null); });
+  $("tableCheersBtn").addEventListener("click", function () {
+    var t = Number($("cheersTableInput").value);
+    if (!Number.isInteger(t) || t < 1 || t > 99) { $("dashErr").textContent = "请先填写桌号（1-99）。"; return; }
+    fetchJSON("/api/admin/table-cheers", {
+      method: "POST", headers: headers(), body: JSON.stringify({ table: t }),
+    }).then(function (d) {
+      if (d && d.ok) { $("tableCallOk").textContent = "🍻 已为第 " + d.table + " 桌干杯 +1"; pollNow(); }
+      else $("dashErr").textContent = (d && d.error) || "操作失败。";
+    }).catch(function () { $("dashErr").textContent = "网络异常，操作失败。"; });
+  });
+  $("cheersTopBtn").addEventListener("click", function () {
+    fetchJSON("/api/admin/cheers-top", { method: "POST", headers: headers() }).then(function (d) {
+      if (d && d.ok) {
+        $("tableCallOk").textContent = "🏆 干杯 TOP3 已上大屏：" +
+          d.top.map(function (x) { return "第" + x.table + "桌 " + x.count + "杯"; }).join("、");
+        pollNow();
+      } else $("dashErr").textContent = (d && d.error) || "操作失败。";
+    }).catch(function () { $("dashErr").textContent = "网络异常，操作失败。"; });
   });
 
   // ---------- 导出 / 清空 ----------

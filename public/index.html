@@ -127,9 +127,11 @@
   <!-- 第一步：留名（只填一次，存在本机；不问公司） -->
   <section class="card" id="identityCard">
     <h2>👋 先告诉大家你是谁</h2>
-    <p class="sub">只需要姓名。选“匿名发布”时大屏幕不显示姓名，姓名仍需填写，仅后台可见。</p>
+    <p class="sub">填写姓名和桌号。桌号不会显示在留言墙上，只用于晚宴互动环节；选“匿名发布”时大屏幕不显示姓名。</p>
     <label class="f" for="nameInput">姓名（必填，最多 20 字）</label>
     <input type="text" id="nameInput" maxlength="20" placeholder="例如：张伟" autocomplete="off">
+    <label class="f" for="tableInput">桌号（必填，如：8）</label>
+    <input type="number" id="tableInput" min="1" max="99" inputmode="numeric" placeholder="你坐在哪一桌？例如：8" autocomplete="off">
     <label class="f" for="nicknameInput">花名（选填，最多 12 字）</label>
     <input type="text" id="nicknameInput" maxlength="12" placeholder="给自己起个花名（选填，如：夜空中最亮的星）" autocomplete="off">
     <p class="sub" style="margin-top:8px">实名时显示姓名，匿名时只显示花名（没起花名就显示“匿名嘉宾”）。</p>
@@ -202,7 +204,7 @@
 
   // ---------- 本机身份 ----------
   var S = {
-    name: "", nickname: "", token: "",
+    name: "", nickname: "", tableNo: null, token: "",
     anonymous: false,   // 匿名发布开关，默认实名
     myIds: [],            // 我发过的留言 id（存在 localStorage）
     sending: false,
@@ -219,6 +221,7 @@
   try {
     S.name = localStorage.getItem("wall_name") || "";
     S.nickname = localStorage.getItem("wall_nickname") || "";
+    S.tableNo = Number(localStorage.getItem("wall_table_no")) || null;
     S.token = localStorage.getItem("wall_token") || "";
     S.myIds = JSON.parse(localStorage.getItem("wall_my_ids") || "[]");
     if (!Array.isArray(S.myIds)) S.myIds = [];
@@ -259,12 +262,13 @@
   function showMain() {
     $("identityCard").classList.add("hidden");
     $("mainView").classList.remove("hidden");
-    $("whoami").innerHTML = "你好，" + esc(S.name) + (S.nickname ? " · 花名“" + esc(S.nickname) + "”" : "") +
+    $("whoami").innerHTML = "你好，" + esc(S.name) + (S.tableNo ? " · 第 " + S.tableNo + " 桌" : "") + (S.nickname ? " · 花名“" + esc(S.nickname) + "”" : "") +
       ' <button type="button" id="editIdentityBtn">修改</button>';
     $("editIdentityBtn").addEventListener("click", function () {
       $("mainView").classList.add("hidden");
       $("identityCard").classList.remove("hidden");
       $("nameInput").value = S.name;
+      $("tableInput").value = S.tableNo || "";
       $("nicknameInput").value = S.nickname;
     });
     startPoll();
@@ -272,13 +276,16 @@
   $("saveIdentityBtn").addEventListener("click", function () {
     var name = $("nameInput").value.trim();
     var nickname = $("nicknameInput").value.trim();
+    var tableNo = Number($("tableInput").value);
     if (!name) { $("identityErr").textContent = "请先填写姓名。"; return; }
+    if (!Number.isInteger(tableNo) || tableNo < 1 || tableNo > 99) { $("identityErr").textContent = "请填写桌号（1-99 的数字）。"; return; }
     if ([...name].length > 20) { $("identityErr").textContent = "姓名最多 20 个字。"; return; }
     if (nickname && [...nickname].length > 12) { $("identityErr").textContent = "花名最多 12 个字。"; return; }
-    S.name = name; S.nickname = nickname;
+    S.name = name; S.nickname = nickname; S.tableNo = tableNo;
     try {
       localStorage.setItem("wall_name", name);
       localStorage.setItem("wall_nickname", nickname);
+      localStorage.setItem("wall_table_no", String(tableNo));
     } catch (e) {}
     $("identityErr").textContent = "";
     showMain();
@@ -338,7 +345,7 @@
     fetchJSON("/api/message", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: S.name, nickname: S.nickname, content: content, anonymous: S.anonymous ? 1 : 0, token: S.token }),
+      body: JSON.stringify({ name: S.name, nickname: S.nickname, tableNo: S.tableNo, content: content, anonymous: S.anonymous ? 1 : 0, token: S.token }),
     }).then(function (d) {
       S.sending = false;
       if (!d || !d.ok) {
@@ -410,7 +417,7 @@
     fetchJSON("/api/cheers", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ token: S.token }),
+      body: JSON.stringify({ token: S.token, tableNo: S.tableNo }),
     }).then(function (d) {
       if (d && d.ok) {
         $("cheersCount").textContent = d.totalCheers;
@@ -568,12 +575,17 @@
   $("reconnectBtn").addEventListener("click", function () { location.reload(); });
 
   // ---------- 启动 ----------
-  if (S.name) {
+  if (S.name && S.tableNo) {
     $("nameInput").value = S.name;
+    $("tableInput").value = S.tableNo;
     $("nicknameInput").value = S.nickname;
     showMain();
     // 恢复“我发过的留言”占位（点赞/精选状态由第一次轮询补上）
     S.myIds.forEach(function (id) { addMineItem({ id: id, content: "（加载中…）", likes: 0, featured: 0 }); });
+  } else if (S.name) {
+    $("nameInput").value = S.name;
+    $("nicknameInput").value = S.nickname;
+    $("identityErr").textContent = "请补填一下桌号，晚宴互动环节要用。";
   }
 })();
 </script>

@@ -104,6 +104,19 @@
   .netbar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50;
     display: none; background: rgba(220,38,38,.92); padding: 10px 20px; border-radius: 999px; font-size: 16px; }
   .netbar.show { display: block; }
+
+  /* 桌号互动全屏：幸运桌号 / 隔空敬酒，12 秒自动收起 */
+  #tableCall { position: fixed; inset: 0; z-index: 62; display: none; pointer-events: none;
+    background: radial-gradient(1000px 600px at 50% 30%, rgba(245,158,11,.35), transparent 70%),
+      linear-gradient(135deg, rgba(5,10,46,.94), rgba(30,27,110,.94) 55%, rgba(59,29,143,.94));
+    align-items: center; justify-content: center; text-align: center; padding: 40px; }
+  #tableCall.show { display: flex; }
+  #tableCall .inner { animation: spotIn .4s ease both; }
+  #tableCall .badge { display: inline-block; background: linear-gradient(135deg, #f59e0b, #d97706);
+    font-size: 26px; font-weight: 800; letter-spacing: 4px; border-radius: 999px; padding: 10px 28px; }
+  #tableCall .big { white-space: pre-line; font-size: 150px; line-height: 1.15; font-weight: 900; margin-top: 24px; color: #fff; }
+  #tableCall .big b { color: var(--gold); }
+  #tableCall .sub2 { font-size: 34px; color: #e6e9ff; margin-top: 18px; }
 </style>
 </head>
 <body>
@@ -115,6 +128,11 @@
   <div class="likes" id="spotLikes"></div>
   <div class="count"><b id="spotSec">10</b> 秒</div>
   <div class="bar"><i id="spotBar"></i></div>
+</div></div>
+<div id="tableCall"><div class="inner">
+  <span class="badge" id="callBadge">🎉 幸运桌号</span>
+  <div class="big" id="callBig">第 <b id="callTable">8</b> 桌</div>
+  <div class="sub2" id="callSub">请全桌起立，接受全场敬酒！</div>
 </div></div>
 <div class="corner">
   <span class="pill hidden" id="top1Pill">🥇 人气第一：<b id="top1Name"></b> ❤️ <span id="top1Likes"></span></span>
@@ -156,6 +174,53 @@
     // 签名含环节模式 + 揭晓 id：切真心话 / 揭晓身份时也要重渲染（只点赞变时不重建）
     return (S.truthMode ? "T1|" : "T0|") + (S.revealId || "") + "|" +
       JSON.stringify(list.map(function (m) { return [m.id, m.likes, m.revealed || 0]; }));
+  }
+
+
+  // ---------- 全屏互动：幸运留言 / 干杯 TOP3，本地计时 12 秒 ----------
+  var callKey = null, callTimer = null, callStart = 0;
+  function showTableCall(call) {
+    if (!call) {
+      if (callKey && Date.now() - callStart < 12000) return;
+      hideTableCall(); return;
+    }
+    var key = call.kind + "-" + (call.table || "") + "-" + call.until;
+    if (key !== callKey) {
+      callKey = key;
+      callStart = Date.now();
+      var big = $("callBig");
+      if (call.kind === "lucky_msg" && call.message) {
+        $("callBadge").textContent = "🎁 幸运留言";
+        big.style.fontSize = "58px";
+        big.textContent = "「" + call.message.content + "」";
+        $("callSub").textContent = "—— " + (call.message.displayName || call.message.name) +
+          " · 请上台互动，领取小礼品！";
+        burst("firework", 40);
+      } else if (call.kind === "cheers_top" && call.top) {
+        $("callBadge").textContent = "🏆 干杯桌榜 TOP3";
+        big.style.fontSize = "72px";
+        var medals = ["🥇", "🥈", "🥉"];
+        big.textContent = call.top.map(function (x, i) {
+          return medals[i] + " 第 " + x.table + " 桌 · " + x.count + " 杯";
+        }).join("\n");
+        $("callSub").textContent = "前三名的桌，全桌一起干一杯！🍻";
+        burst("firework", 40);
+      } else {
+        $("callBadge").textContent = "🍻 隔空敬酒";
+        big.style.fontSize = "150px";
+        big.innerHTML = '第 <b id="callTable">' + call.table + "</b> 桌";
+        $("callSub").textContent = "敬第 " + call.table + " 桌一杯，干杯！";
+        burst("applause", 36); burst("heart", 24);
+      }
+      $("tableCall").classList.add("show");
+    }
+    clearTimeout(callTimer);
+    callTimer = setTimeout(hideTableCall, Math.max(0, 12000 - (Date.now() - callStart)));
+  }
+  function hideTableCall() {
+    callKey = null; callStart = 0;
+    clearTimeout(callTimer);
+    $("tableCall").classList.remove("show");
   }
 
   // ---------- 特效画布：表情粒子 + 满屏烟花秀（大朵绽放版） ----------
@@ -709,6 +774,7 @@
           $("cheersCount").textContent = wall.totals.totalCheers;
         }
         showSpotlight(wall.spotlight || null);
+        showTableCall(wall.tableCall || null);
         var fxList = wall.effects || [];
         fxList.forEach(function (e) {
           if (e.id > S.lastEffectId) S.lastEffectId = e.id;
