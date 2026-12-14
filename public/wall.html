@@ -468,7 +468,7 @@
       var j = Math.floor(Math.random() * (i + 1));
       var t = pts[i]; pts[i] = pts[j]; pts[j] = t;
     }
-    return pts.slice(0, 1900);
+    return pts.slice(0, 3800);
   }
   function launchFireworkShow() {
     particles.length = 0; // 清掉正在飘的表情，让烟花画面干净
@@ -514,7 +514,7 @@
           born: now + Math.random() * 350,
           formMs: 1350 + Math.random() * 450, prog: 0,
           vx: 0, vy: 0, life: 1, decay: 0, glitter: false,
-          size: 0.5 + Math.pow(Math.random(), 2) * 0.95,
+          size: 0.55 + Math.pow(Math.random(), 2) * 1.05,
           phase: Math.random() * 6.283, sparkle: Math.random() < 0.09,
           color: BPS_COLORS[i % BPS_COLORS.length] });
       }
@@ -671,17 +671,17 @@
         }
         ctx.stroke();
         // BPS 粒子：细小的圆形光点 + 柔和光晕，像萤火虫 / 星光。
-        ctx.globalAlpha = isBps ? 0.10 * pulse : 0.30;
+        ctx.globalAlpha = isBps ? 0.17 * pulse : 0.30;
         ctx.beginPath();
         for (var gk = 0; gk < list.length; gk++) {
           var a3 = list[gk];
           if (a3.kind !== "bps") continue;
-          var gr = a3.size * 2.3 * (0.85 + 0.3 * pulse);
-          ctx.moveTo(a3.x + gr, a3.y);
-          ctx.arc(a3.x, a3.y, gr, 0, Math.PI * 2);
+          if (a3.size < 0.95) continue;
+          var gr = a3.size * 2.6 * (0.85 + 0.3 * pulse);
+          ctx.rect(a3.x - gr, a3.y - gr, gr * 2, gr * 2);
         }
         ctx.fill();
-        ctx.globalAlpha = isBps ? (0.28 + 0.72 * (Number(grp.bucket.slice(3)) / 3)) * (0.72 + 0.28 * pulse) : 1;
+        ctx.globalAlpha = isBps ? (0.48 + 0.52 * (Number(grp.bucket.slice(3)) / 3)) * (0.86 + 0.14 * pulse) : 1;
         ctx.beginPath();
         for (var gl = 0; gl < list.length; gl++) {
           var a4 = list[gl];
@@ -694,8 +694,7 @@
             r = Math.max(0.55, a4.size * (0.26 + a4.life * 0.30));
             if (a4.glitter) r *= 0.55 + 0.85 * Math.abs(Math.sin(now / 55 + a4.x * 0.4));
           }
-          ctx.moveTo(a4.x + r, a4.y);
-          ctx.arc(a4.x, a4.y, r, 0, Math.PI * 2);
+          ctx.rect(a4.x - r, a4.y - r, r * 2, r * 2);
         }
         ctx.fill();
       }
