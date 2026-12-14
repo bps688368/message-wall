@@ -194,7 +194,7 @@
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
 
   var S = {
-    lastId: 0, lastEffectId: 0,
+    lastId: 0, lastEffectId: 0, effectsReady: false,
     inFlight: false, lastOk: Date.now(),
     pollCount: 0, cards: {}, cardOrder: [],
   };
@@ -364,6 +364,8 @@
   var FX_EMOJI = { heart: "❤️", flower: "🌸", applause: "👏" };
   function burst(type, count) {
     if (type === "firework") { launchFireworkShow(); return; }
+    // 烟花秀进行中不再叠表情雨，避免拖尾糊成一团、页面卡顿。
+    if (fwShow) return;
     var n = Math.min(count || 20, 40);
     for (var i = 0; i < n; i++) {
       if (particles.length >= MAX_PARTICLES) particles.shift();
@@ -469,6 +471,7 @@
     return pts.slice(0, 440);
   }
   function launchFireworkShow() {
+    particles.length = 0; // 清掉正在飘的表情，让烟花画面干净
     fwSetDim(true);
     fwShow = { start: Date.now(), rocketIdx: 0, finaleIdx: 0,
       bpsSpawned: false, bpsBurst: false, dimOff: false,
@@ -717,10 +720,27 @@
       renderTop(d.topLiked || []);
       $("truthPill").classList.toggle("show", d.truthMode === 1);
       showSpotlight(d.spotlight || null);
-      (d.effects || []).forEach(function (e) {
+      var fxList = d.effects || [];
+      fxList.forEach(function (e) {
         if (e.id > S.lastEffectId) S.lastEffectId = e.id;
-        burst(e.type, e.count);
       });
+      if (!S.effectsReady) {
+        // 首次打开/刷新：只记下最新特效编号，历史特效不重播，
+        // 否则点赞、鼓掌、烟花会一股脑全放出来，页面特别卡。
+        S.effectsReady = true;
+      } else if (fxList.length) {
+        if (fxList.length <= 3) {
+          fxList.forEach(function (e) { burst(e.type, e.count); });
+        } else {
+          // 一批特效太多（断网恢复等）：只放最新一场烟花 + 一次表情雨。
+          var lastFw = null, lastEmoji = null;
+          fxList.forEach(function (e) {
+            if (e.type === "firework") lastFw = e; else lastEmoji = e;
+          });
+          if (lastEmoji) burst(lastEmoji.type, lastEmoji.count);
+          if (lastFw) burst("firework", lastFw.count);
+        }
+      }
       schedulePoll(2000);
     }).catch(function () {
       S.inFlight = false;
