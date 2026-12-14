@@ -392,7 +392,7 @@
   ];
   var FW_COLORS = [];
   FW_FAMILIES.forEach(function (fam) { FW_COLORS = FW_COLORS.concat(fam); });
-  var BPS_COLORS = ["#ffe9b0", "#ffd97a", "#fff3d6", "#f7c873", "#ffdf8e"];
+  var BPS_COLORS = ["#ffe9b0", "#ffd97a", "#fff3d6", "#f7c873", "#ffffff", "#ffb84d"];
   var fwSparks = [], fwRockets = [], fwShow = null, fwLastFrame = 0, fwDim = null;
   function fwPick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
   function fwSetDim(on) {
@@ -464,11 +464,11 @@
         if (data[(y * tw + x) * 4 + 3] > 128) pts.push({ x: ox + x, y: oy + y });
       }
     }
-    var CAP = 1900;
-    if (pts.length <= CAP) return pts;
-    var out = [], stride = pts.length / CAP;
-    for (var i = 0; i < CAP; i++) out.push(pts[Math.floor(i * stride)]);
-    return out;
+    for (var i = pts.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = pts[i]; pts[i] = pts[j]; pts[j] = t;
+    }
+    return pts.slice(0, 1900);
   }
   function launchFireworkShow() {
     particles.length = 0; // 清掉正在飘的表情，让烟花画面干净
@@ -508,11 +508,14 @@
         var sx = pts[i].x + (Math.random() - 0.5) * canvas.width * 0.55;
         var sy = canvas.height + 20 + Math.random() * 60;
         fwSparks.push({ kind: "bps", x: sx, y: sy, prevX: sx, prevY: sy,
-          startX: sx, startY: sy, tx: pts[i].x, ty: pts[i].y,
+          startX: sx, startY: sy,
+          tx: pts[i].x + (Math.random() - 0.5) * 10,
+          ty: pts[i].y + (Math.random() - 0.5) * 10,
           born: now + Math.random() * 350,
           formMs: 1350 + Math.random() * 450, prog: 0,
           vx: 0, vy: 0, life: 1, decay: 0, glitter: false,
-          size: 0.65 + Math.random() * 0.55, phase: Math.random() * 6.283,
+          size: 0.5 + Math.pow(Math.random(), 2) * 0.95,
+          phase: Math.random() * 6.283, sparkle: Math.random() < 0.09,
           color: BPS_COLORS[i % BPS_COLORS.length] });
       }
     }
@@ -614,7 +617,11 @@
           s.vx *= drag; s.vy = s.vy * Math.pow(0.988, dtF) + (s.grav != null ? s.grav : 0.046) * dtF;
           if (s.life < 0.30) s.color = "#ff9a3c";
         }
-        var bucket = s.kind === "bps" ? "bps" : s.size < 2.5 ? 0 : s.size < 3.3 ? 1 : 2;
+        var bucket;
+        if (s.kind === "bps") {
+          s.twv = 0.5 + 0.5 * Math.sin(now / 300 + s.phase);
+          bucket = "bps" + Math.min(3, Math.floor(s.twv * 4));
+        } else bucket = s.size < 2.5 ? 0 : s.size < 3.3 ? 1 : 2;
         var gkey = s.color + "|" + bucket;
         var g = groups[gkey] || (groups[gkey] = { color: s.color, bucket: bucket, list: [] });
         g.list.push(s);
@@ -639,14 +646,19 @@
       var pulse = 0.62 + 0.38 * Math.sin(now / 410); // 呼吸灯节奏
       for (var gkey2 in groups) {
         var grp = groups[gkey2], list = grp.list;
-        var width = grp.bucket === "bps" ? 1.1 : BUCKET_W[grp.bucket];
+        var isBps = typeof grp.bucket === "string";
+        var width = isBps ? 1.1 : BUCKET_W[grp.bucket];
         ctx.strokeStyle = grp.color; ctx.fillStyle = grp.color;
         ctx.globalAlpha = 0.85; ctx.lineWidth = width;
         ctx.beginPath();
         for (var gj = 0; gj < list.length; gj++) {
           var a2 = list[gj];
           if (a2.kind === "bps") {
-            if (a2.prog > 0 && a2.prog < 1) {
+            if (a2.prog >= 1 && a2.sparkle && a2.twv > 0.86) {
+              var sl = 6 + 7 * (a2.twv - 0.86) / 0.14;
+              ctx.moveTo(a2.x - sl, a2.y); ctx.lineTo(a2.x + sl, a2.y);
+              ctx.moveTo(a2.x, a2.y - sl); ctx.lineTo(a2.x, a2.y + sl);
+            } else if (a2.prog > 0 && a2.prog < 1) {
               ctx.moveTo(a2.x - (a2.x - a2.prevX) * 3.2,
                          a2.y - (a2.y - a2.prevY) * 3.2);
               ctx.lineTo(a2.x, a2.y);
@@ -659,7 +671,7 @@
         }
         ctx.stroke();
         // BPS 粒子：细小的圆形光点 + 柔和光晕，像萤火虫 / 星光。
-        ctx.globalAlpha = grp.bucket === "bps" ? 0.09 * pulse : 0.30;
+        ctx.globalAlpha = isBps ? 0.10 * pulse : 0.30;
         ctx.beginPath();
         for (var gk = 0; gk < list.length; gk++) {
           var a3 = list[gk];
@@ -669,14 +681,14 @@
           ctx.arc(a3.x, a3.y, gr, 0, Math.PI * 2);
         }
         ctx.fill();
-        ctx.globalAlpha = grp.bucket === "bps" ? 0.72 + 0.28 * pulse : 1;
+        ctx.globalAlpha = isBps ? (0.28 + 0.72 * (Number(grp.bucket.slice(3)) / 3)) * (0.72 + 0.28 * pulse) : 1;
         ctx.beginPath();
         for (var gl = 0; gl < list.length; gl++) {
           var a4 = list[gl];
           var r;
           if (a4.kind === "bps") {
             // 定格时整体呼吸 + 每颗星光各自闪烁。
-            var tw = 0.84 + 0.32 * Math.abs(Math.sin(now / 340 + a4.phase));
+            var tw = 0.60 + 0.70 * (a4.twv != null ? a4.twv : 0.5);
             r = a4.size * (a4.prog >= 1 ? (0.92 + 0.18 * pulse) * tw : 1);
           } else {
             r = Math.max(0.55, a4.size * (0.26 + a4.life * 0.30));
