@@ -158,10 +158,12 @@
       JSON.stringify(list.map(function (m) { return [m.id, m.likes, m.revealed || 0]; }));
   }
 
-  // ---------- 特效画布：表情粒子 + 满屏烟花秀（流畅版） ----------
-  // 烟花秀三段：① 全屏连发 ② 粒子汇聚组成 BPS ③ BPS 绽放 + 终场齐射。
-  // 流畅优化：画布限宽 1440、同色粒子批量绘制、拖尾靠画布淡出（不逐个描线）、
-  // 运动按真实帧间隔推进（掉帧时速度不变、只是步子变大，不会一帧一帧卡着走）。
+  // ---------- 特效画布：表情粒子 + 满屏烟花秀（大朵绽放版） ----------
+  // 参考实拍烟花：大直径球形花、密集放射状细 streak、长拖尾、亮核，
+  // 粉 / 紫 / 金 / 蓝多色同屏。流程三段：① 大朵连发 ② 粒子汇聚成 BPS
+  // ③ BPS 绽放 + 终场大朵齐放。放烟花时页面自动压暗，像夜空一样衬托。
+  // 流畅靠：画布限宽 1440、同色火花批量描线/填充、拖尾靠画布淡出、
+  // 运动按真实帧间隔推进（掉帧时速度不变，不会一帧一帧卡着走）。
   var canvas = $("fx"), ctx = canvas.getContext("2d");
   var particles = [];
   var MAX_PARTICLES = 120;
@@ -190,36 +192,55 @@
     }
   }
 
-  // 写实一点的配色：香槟金、银白为主，少量柔粉 / 淡蓝 / 薄荷，不用高饱和卡通色。
-  var FW_COLORS = ["#ffd97a", "#fff3d6", "#ffb3c1", "#a8c8ff",
-    "#b8f1d4", "#e6ccff", "#ffffff"];
+  var FW_COLORS = ["#ff5da2", "#e879f9", "#a78bfa", "#818cf8",
+    "#38bdf8", "#fbbf24", "#fb923c", "#34d399", "#ffffff"];
   var BPS_COLORS = ["#fff3d6", "#ffe9b0", "#ffd97a", "#ffffff", "#f7c873"];
-  var fwSparks = [], fwRockets = [], fwShow = null, fwLastFrame = 0;
+  var fwSparks = [], fwRockets = [], fwShow = null, fwLastFrame = 0, fwDim = null;
   function fwPick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function fwSetDim(on) {
+    if (!fwDim) {
+      fwDim = document.createElement("div");
+      fwDim.style.cssText = "position:fixed;inset:0;z-index:55;pointer-events:none;" +
+        "background:radial-gradient(ellipse at 50% 42%,rgba(2,4,28,.18),rgba(1,2,20,.62));" +
+        "opacity:0;transition:opacity .7s ease;";
+      document.body.appendChild(fwDim);
+    }
+    fwDim.style.opacity = on ? "1" : "0";
+  }
   function fwExplode(cx, cy, power, fixedColor) {
-    var n = 58 + Math.floor(Math.random() * 34);
+    // 大朵球形花：多数火花在外层球壳上，少数在内层，中心一团亮核。
+    var n = 138 + Math.floor(Math.random() * 38);
     var baseColor = fixedColor || fwPick(FW_COLORS);
     for (var i = 0; i < n; i++) {
       var a = Math.random() * Math.PI * 2;
-      var sp = Math.pow(Math.random(), 0.5) * power;
+      var shell = Math.random() < 0.72;
+      var sp = power * (shell ? 0.70 + Math.random() * 0.34
+                              : Math.random() * 0.62);
       fwSparks.push({ kind: "dot", x: cx, y: cy,
         vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-        life: 1, decay: 0.009 + Math.random() * 0.009,
-        size: 1.3 + Math.random() * 1.7,
-        color: Math.random() < 0.78 ? baseColor : fwPick(FW_COLORS) });
+        life: 1, decay: 0.0052 + Math.random() * 0.0048,
+        size: 1.6 + Math.random() * 1.5,
+        glitter: Math.random() < 0.28,
+        color: Math.random() < 0.80 ? baseColor : fwPick(FW_COLORS) });
+    }
+    for (var j = 0; j < 20; j++) {
+      var a2 = Math.random() * Math.PI * 2, sp2 = Math.random() * power * 0.30;
+      fwSparks.push({ kind: "dot", x: cx, y: cy,
+        vx: Math.cos(a2) * sp2, vy: Math.sin(a2) * sp2,
+        life: 1, decay: 0.010 + Math.random() * 0.008,
+        size: 2.0 + Math.random() * 1.8, glitter: false, color: "#ffffff" });
     }
   }
   function fwLaunch(tx, ty) {
-    var x = tx + (Math.random() - 0.5) * canvas.width * 0.12;
+    var x = tx + (Math.random() - 0.5) * canvas.width * 0.10;
     var y = canvas.height + 10;
-    var vy = -(canvas.height * 0.014 + Math.random() * 3);
+    var vy = -(canvas.height * 0.015 + Math.random() * 3);
     var frames = Math.max(16, (y - ty) / -vy);
     fwRockets.push({ x: x, y: y, tx: tx, ty: ty,
       vx: (tx - x) / frames, vy: vy, color: fwPick(FW_COLORS) });
   }
   function bpsPoints() {
-    // 只采样文字所在的区域，不扫全屏，避免汇聚那一瞬间卡一下。
-    var fontSize = Math.min(canvas.width * 0.30, canvas.height * 0.46);
+    var fontSize = Math.min(canvas.width * 0.32, canvas.height * 0.48);
     var off = document.createElement("canvas");
     var octx = off.getContext("2d");
     octx.font = "900 " + fontSize + "px Arial, sans-serif";
@@ -245,20 +266,26 @@
       var j = Math.floor(Math.random() * (i + 1));
       var t = pts[i]; pts[i] = pts[j]; pts[j] = t;
     }
-    return pts.slice(0, 480);
+    return pts.slice(0, 440);
   }
   function launchFireworkShow() {
+    fwSetDim(true);
     fwShow = { start: Date.now(), rocketIdx: 0, finaleIdx: 0,
-      bpsSpawned: false, bpsBurst: false, rockets: [], finale: [] };
-    for (var i = 0; i < 12; i++) {
-      fwShow.rockets.push({ at: i * 165 + Math.random() * 80,
-        x: canvas.width * (0.06 + Math.random() * 0.88),
-        y: canvas.height * (0.12 + Math.random() * 0.42) });
+      bpsSpawned: false, bpsBurst: false, dimOff: false,
+      rockets: [], finale: [] };
+    // ① 大朵连发：左右中错开，越放越大。
+    var spots = [0.22, 0.72, 0.48, 0.86, 0.14, 0.60, 0.34, 0.80];
+    for (var i = 0; i < spots.length; i++) {
+      fwShow.rockets.push({ at: i * 320 + Math.random() * 90,
+        x: canvas.width * spots[i],
+        y: canvas.height * (0.20 + Math.random() * 0.30),
+        power: 9.5 + i * 0.45 + Math.random() * 1.6 });
     }
-    for (var j = 0; j < 8; j++) {
-      fwShow.finale.push({ at: 4800 + j * 130 + Math.random() * 60,
-        x: canvas.width * (0.05 + Math.random() * 0.90),
-        y: canvas.height * (0.10 + Math.random() * 0.45) });
+    for (var j = 0; j < 6; j++) {
+      fwShow.finale.push({ at: 4850 + j * 300 + Math.random() * 80,
+        x: canvas.width * (0.12 + Math.random() * 0.76),
+        y: canvas.height * (0.16 + Math.random() * 0.36),
+        power: 11 + Math.random() * 3 });
     }
   }
   function fwTick(now) {
@@ -267,9 +294,10 @@
     while (fwShow.rocketIdx < fwShow.rockets.length &&
            t >= fwShow.rockets[fwShow.rocketIdx].at) {
       var r = fwShow.rockets[fwShow.rocketIdx++];
-      fwLaunch(r.x, r.y);
+      r.power = r.power; fwLaunch(r.x, r.y);
+      fwRockets[fwRockets.length - 1].power = r.power;
     }
-    if (!fwShow.bpsSpawned && t >= 2300) {
+    if (!fwShow.bpsSpawned && t >= 2500) {
       fwShow.bpsSpawned = true;
       var pts = bpsPoints();
       for (var i = 0; i < pts.length; i++) {
@@ -277,48 +305,49 @@
         var sy = canvas.height + Math.random() * 70;
         fwSparks.push({ kind: "bps", x: sx, y: sy,
           startX: sx, startY: sy, tx: pts[i].x, ty: pts[i].y,
-          born: now, formMs: 1050 + Math.random() * 450,
-          vx: 0, vy: 0, life: 1, decay: 0,
-          size: 1.7 + Math.random() * 1.7,
+          born: now, formMs: 1000 + Math.random() * 400,
+          vx: 0, vy: 0, life: 1, decay: 0, glitter: false,
+          size: 2.0 + Math.random() * 1.9,
           color: BPS_COLORS[i % BPS_COLORS.length] });
       }
     }
-    if (!fwShow.bpsBurst && t >= 4800) {
+    if (!fwShow.bpsBurst && t >= 5000) {
       fwShow.bpsBurst = true;
       for (var k = 0; k < fwSparks.length; k++) {
         var q = fwSparks[k];
         if (q.kind !== "bps") continue;
         var dx = q.x - canvas.width / 2, dy = q.y - canvas.height / 2;
         var d = Math.max(60, Math.sqrt(dx * dx + dy * dy));
-        var sp = 2.6 + Math.random() * 6.5;
+        var sp = 3 + Math.random() * 7.5;
         q.vx = dx / d * sp + (Math.random() - 0.5) * 1.6;
         q.vy = dy / d * sp - 1.8 - Math.random() * 2.6;
-        q.kind = "dot"; q.life = 1;
-        q.decay = 0.008 + Math.random() * 0.008;
-        if (Math.random() < 0.4) q.color = fwPick(FW_COLORS);
+        q.kind = "dot"; q.life = 1; q.glitter = Math.random() < 0.3;
+        q.decay = 0.006 + Math.random() * 0.006;
+        if (Math.random() < 0.45) q.color = fwPick(FW_COLORS);
       }
-      fwExplode(canvas.width / 2, canvas.height / 2, 10, "#ffd97a");
-      fwExplode(canvas.width * 0.22, canvas.height * 0.34, 7.5);
-      fwExplode(canvas.width * 0.78, canvas.height * 0.34, 7.5);
+      fwExplode(canvas.width / 2, canvas.height / 2, 12.5, "#fbbf24");
     }
     while (fwShow.finaleIdx < fwShow.finale.length &&
            t >= fwShow.finale[fwShow.finaleIdx].at) {
       var f = fwShow.finale[fwShow.finaleIdx++];
       fwLaunch(f.x, f.y);
+      fwRockets[fwRockets.length - 1].power = f.power;
     }
-    if (t > 8200 && !fwRockets.length && !fwSparks.length) fwShow = null;
+    if (!fwShow.dimOff && t > 7600) { fwShow.dimOff = true; fwSetDim(false); }
+    if (t > 9000 && !fwRockets.length && !fwSparks.length) {
+      fwShow = null; fwSetDim(false);
+    }
   }
   function fxLoop() {
     var now = Date.now();
-    // dtF：这一帧相当于几个 60fps 帧。掉帧时步子自动变大，速度保持真实。
     var dtF = fwLastFrame ? Math.min(2.5, Math.max(0.4, (now - fwLastFrame) / 16.667)) : 1;
     fwLastFrame = now;
     fwTick(now);
     var fwActive = !!(fwShow || fwRockets.length || fwSparks.length);
     if (fwActive) {
-      // 拖尾：把上一帧整体淡出一截，火花自然拖出细尾，不逐个描线。
+      // 长拖尾：上一帧只淡出一小截，放射状细线自然拖成长尾。
       ctx.globalCompositeOperation = "destination-out";
-      ctx.globalAlpha = 1 - Math.pow(0.68, dtF);
+      ctx.globalAlpha = 1 - Math.pow(0.80, dtF);
       ctx.fillStyle = "#000000";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.globalCompositeOperation = "source-over";
@@ -340,25 +369,24 @@
     ctx.globalAlpha = 1;
     if (fwRockets.length || fwSparks.length) {
       ctx.globalCompositeOperation = "lighter";
-      // 火箭：小亮头 + 身后洒落的细火花，没有粗金线。
+      ctx.lineCap = "round";
       for (var ri = fwRockets.length - 1; ri >= 0; ri--) {
         var rk = fwRockets[ri];
-        rk.x += rk.vx * dtF; rk.y += rk.vy * dtF; rk.vy += 0.06 * dtF;
-        if (Math.random() < 0.85) {
+        rk.x += rk.vx * dtF; rk.y += rk.vy * dtF; rk.vy += 0.05 * dtF;
+        if (Math.random() < 0.9) {
           fwSparks.push({ kind: "dot",
-            x: rk.x + (Math.random() - 0.5) * 3, y: rk.y + 4 + Math.random() * 6,
-            vx: (Math.random() - 0.5) * 0.7, vy: 1 + Math.random() * 1.4,
-            life: 0.55, decay: 0.03 + Math.random() * 0.02,
-            size: 1 + Math.random() * 1.1, color: "#ffe9b0" });
+            x: rk.x + (Math.random() - 0.5) * 3, y: rk.y + 5 + Math.random() * 7,
+            vx: (Math.random() - 0.5) * 0.7, vy: 1.2 + Math.random() * 1.5,
+            life: 0.5, decay: 0.028 + Math.random() * 0.02,
+            size: 1.1 + Math.random() * 1.1, glitter: false, color: "#ffe9b0" });
         }
-        ctx.globalAlpha = 0.95; ctx.fillStyle = "#ffffff";
-        ctx.fillRect(rk.x - 1.4, rk.y - 1.4, 2.8, 2.8);
+        ctx.globalAlpha = 0.98; ctx.fillStyle = "#ffffff";
+        ctx.fillRect(rk.x - 1.7, rk.y - 1.7, 3.4, 3.4);
         if (rk.y <= rk.ty || rk.vy >= -1) {
           fwRockets.splice(ri, 1);
-          fwExplode(rk.tx, rk.ty, 6.5 + Math.random() * 3.8, rk.color);
+          fwExplode(rk.tx, rk.ty, rk.power || 10, rk.color);
         }
       }
-      // 火花同色批量画：每种颜色只设一次 fillStyle、只填一次。
       var groups = {};
       for (var si = fwSparks.length - 1; si >= 0; si--) {
         var s = fwSparks[si];
@@ -373,26 +401,35 @@
           s.life -= s.decay * dtF;
           if (s.life <= 0) { fwSparks.splice(si, 1); continue; }
           s.x += s.vx * dtF; s.y += s.vy * dtF;
-          var drag = Math.pow(0.985, dtF);
-          s.vx *= drag; s.vy = s.vy * Math.pow(0.99, dtF) + 0.05 * dtF;
-          // 烧到末尾变余烬橙色，更像真烟花。
-          if (s.life < 0.32) s.color = "#ff9a3c";
+          var drag = Math.pow(0.982, dtF);
+          s.vx *= drag; s.vy = s.vy * Math.pow(0.988, dtF) + 0.038 * dtF;
+          if (s.life < 0.30) s.color = "#ff9a3c";
         }
         var g = groups[s.color] || (groups[s.color] = []);
         g.push(s);
       }
-      ctx.globalAlpha = 0.92;
+      // 同色批量：先描放射状细 streak，再填亮头，每种颜色各一次。
       for (var color in groups) {
         var list = groups[color];
-        ctx.fillStyle = color;
+        ctx.strokeStyle = color; ctx.fillStyle = color;
+        ctx.globalAlpha = 0.88; ctx.lineWidth = 1.9;
         ctx.beginPath();
         for (var gi = 0; gi < list.length; gi++) {
-          var sp2 = list[gi];
-          var sz = sp2.kind === "bps" ? sp2.size :
-            Math.max(0.7, sp2.size * (0.45 + sp2.life * 0.55));
-          // BPS 粒子带一点闪烁，靠大小变化实现，不逐个改透明度。
-          if (sp2.kind === "bps") sz *= 0.82 + 0.3 * Math.abs(Math.sin(now / 110 + sp2.tx));
-          ctx.rect(sp2.x - sz / 2, sp2.y - sz / 2, sz, sz);
+          var a1 = list[gi];
+          if (a1.kind === "bps") continue;
+          ctx.moveTo(a1.x - a1.vx * 3.4, a1.y - a1.vy * 3.4);
+          ctx.lineTo(a1.x, a1.y);
+        }
+        ctx.stroke();
+        ctx.globalAlpha = 0.96;
+        ctx.beginPath();
+        for (var gj = 0; gj < list.length; gj++) {
+          var a2 = list[gj];
+          var sz = a2.kind === "bps" ? a2.size :
+            Math.max(0.9, a2.size * (0.5 + a2.life * 0.5));
+          if (a2.kind === "bps") sz *= 0.85 + 0.35 * Math.abs(Math.sin(now / 110 + a2.tx));
+          else if (a2.glitter) sz *= 0.55 + 0.75 * Math.abs(Math.sin(now / 55 + a2.x * 0.4));
+          ctx.rect(a2.x - sz / 2, a2.y - sz / 2, sz, sz);
         }
         ctx.fill();
       }
