@@ -272,10 +272,8 @@
     if (op === "feature") { url = "/api/admin/feature"; body = { id: id, featured: Number(t.getAttribute("data-v")) }; }
     else if (op === "hide") { url = "/api/admin/hide"; body = { id: id, hidden: Number(t.getAttribute("data-v")) }; }
     else if (op === "reveal") { url = "/api/admin/reveal"; body = { id: id, reveal: Number(t.getAttribute("data-v")) }; }
-    else if (op === "spotlight") {
-      if (!confirm("把这条留言霸屏 10 秒？两块大屏会全屏展示它。")) return;
-      url = "/api/admin/spotlight"; body = { id: id };
-    } else return;
+    else if (op === "spotlight") { url = "/api/admin/spotlight"; body = { id: id }; }
+    else return;
     t.disabled = true;
     fetchJSON(url, { method: "POST", headers: headers(), body: JSON.stringify(body) }).then(function (d) {
       if (d && d.ok) { S.signature = ""; pollNow(); }
