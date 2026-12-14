@@ -138,7 +138,9 @@
 
     <div class="card">
       <div class="toolbar">
-        <h2 style="margin:0">📝 留言管理（最新在前）</h2>
+        <h2 style="margin:0">📝 留言管理</h2>
+        <button class="btn" type="button" id="sortTimeBtn">🕐 按时间</button>
+        <button class="btn gold" type="button" id="sortLikesBtn" style="opacity:.55">❤️ 按点赞</button>
         <span class="spacer"></span>
         <button class="btn ghost" type="button" id="refreshBtn">刷新</button>
         <button class="btn" type="button" id="exportBtn">导出 CSV</button>
@@ -216,6 +218,7 @@
       JSON.stringify((d.messages || []).map(function (m) { return [m.id, m.featured, m.hidden, m.likes, m.content, m.anonymous, m.nickname]; }));
   }
   function applyDashboard(d) {
+    S.lastDash = d;
     if (d.stats) {
       $("stMsg").textContent = d.stats.total;
       $("stLikes").textContent = d.stats.likes;
@@ -236,8 +239,9 @@
     $("tableCheersList").textContent = tc.length
       ? tc.map(function (x, i) { return (i + 1) + ". 第" + x.table + "桌 " + x.count + "杯"; }).join("　")
       : "暂无";
-    var list = d.messages || [];
-    var sig = signatureOf(d);
+    var list = (d.messages || []).slice();
+    if (S.sortMode === "likes") list.sort(function (a, b) { return (b.likes || 0) - (a.likes || 0) || b.id - a.id; });
+    var sig = signatureOf(d) + "|" + S.sortMode;
     if (sig === S.signature) return; // 没变化：不重建列表
     S.signature = sig;
     var host = $("msgList");
@@ -275,6 +279,18 @@
       host.appendChild(div);
     });
   }
+
+  // ---------- 留言排序：默认按时间（最新在前），可切按点赞高低 ----------
+  S.sortMode = "time";
+  S.lastDash = null;
+  function setSortMode(mode) {
+    S.sortMode = mode;
+    $("sortTimeBtn").style.opacity = mode === "time" ? "1" : ".55";
+    $("sortLikesBtn").style.opacity = mode === "likes" ? "1" : ".55";
+    if (S.lastDash) applyDashboard(S.lastDash);
+  }
+  $("sortTimeBtn").addEventListener("click", function () { setSortMode("time"); });
+  $("sortLikesBtn").addEventListener("click", function () { setSortMode("likes"); });
 
   // ---------- 列表操作（事件委托） ----------
   $("msgList").addEventListener("click", function (ev) {

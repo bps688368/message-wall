@@ -100,7 +100,7 @@
     -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .thumb .t-who { font-size: 14px; color: #a5b4fc; margin-top: 8px; }
   .thumb .t-who b { color: #fff; }
-  /* 横版弹幕：精选留言从左往右滚动，按时间顺序循环 */
+  /* 横版弹幕：精选留言从右往左滚动，按时间顺序循环 */
   #danmaku { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; min-height: 0; position: relative; }
   .lane { position: relative; height: 118px; overflow: hidden; flex: none; }
   .dm-card { position: absolute; top: 6px; left: 0; max-width: 640px; white-space: nowrap;
@@ -596,7 +596,7 @@
   }
   requestAnimationFrame(fxLoop);
 
-  // ---------- 横版弹幕：精选留言从左往右滚动，按时间顺序循环播放 ----------
+  // ---------- 横版弹幕：精选留言从右往左滚动，按时间顺序循环播放 ----------
   var DM_LANES = 5, DM_SPEED = 95;
   var dmTimers = [], dmNext = 0;
   function dmClear() {
@@ -622,8 +622,8 @@
     var cardW = card.offsetWidth;
     var dist = laneW + cardW + 40;
     var anim = card.animate(
-      [{ transform: "translateX(" + (-cardW - 20) + "px)" },
-       { transform: "translateX(" + (laneW + 20) + "px)" }],
+      [{ transform: "translateX(" + (laneW + 20) + "px)" },
+       { transform: "translateX(" + (-cardW - 20) + "px)" }],
       { duration: dist / DM_SPEED * 1000, easing: "linear" }
     );
     anim.onfinish = function () { card.remove(); };

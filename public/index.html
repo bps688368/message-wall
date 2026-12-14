@@ -197,6 +197,10 @@
     <section class="card" id="liveCard">
       <h2>💬 实时留言</h2>
       <p class="sub" id="liveEmpty">大家的留言会实时出现在这里，和大屏幕同步；点 ❤️ 给喜欢的留言点赞。</p>
+      <div style="display:flex;gap:10px;margin:10px 0">
+        <button class="btn" type="button" id="sortTimeBtn" style="flex:1;margin-top:0">🕐 按时间</button>
+        <button class="btn gold" type="button" id="sortLikesBtn" style="flex:1;margin-top:0;opacity:.55">❤️ 按点赞</button>
+      </div>
       <div id="liveList" style="max-height:420px;overflow-y:auto"></div>
     </section>
   </section>
@@ -454,6 +458,30 @@
 
   // ---------- 实时留言：与大屏同步，时间顺序（新在下），可点赞任何人的留言 ----------
   var liveById = {};
+  var liveSort = "time"; // 默认按时间顺序，可切按点赞高低实时排列
+  function sortLive() {
+    var host = $("liveList");
+    var items = Array.prototype.slice.call(host.children);
+    items.sort(function (a, b) {
+      if (liveSort === "likes") {
+        var la = Number(a.querySelector(".like-n").textContent) || 0;
+        var lb = Number(b.querySelector(".like-n").textContent) || 0;
+        if (lb !== la) return lb - la;
+      }
+      return Number(a.getAttribute("data-id")) - Number(b.getAttribute("data-id"));
+    });
+    items.forEach(function (el) { host.appendChild(el); });
+    if (liveSort === "time") host.scrollTop = host.scrollHeight;
+    else host.scrollTop = 0;
+  }
+  function setLiveSort(mode) {
+    liveSort = mode;
+    $("sortTimeBtn").style.opacity = mode === "time" ? "1" : ".55";
+    $("sortLikesBtn").style.opacity = mode === "likes" ? "1" : ".55";
+    sortLive();
+  }
+  $("sortTimeBtn").addEventListener("click", function () { setLiveSort("time"); });
+  $("sortLikesBtn").addEventListener("click", function () { setLiveSort("likes"); });
   function addLiveItem(m) {
     if (liveById[m.id]) { updateLiveItem(m); return; }
     var div = document.createElement("div");
@@ -476,7 +504,8 @@
       first.remove();
     }
     $("liveEmpty").style.display = "none";
-    if (nearBottom) host.scrollTop = host.scrollHeight;
+    if (liveSort === "likes") sortLive();
+    else if (nearBottom) host.scrollTop = host.scrollHeight;
     var likeBtn = div.querySelector(".like-btn");
     likeBtn.addEventListener("click", function () {
       if (likeBtn.disabled) return;
@@ -500,6 +529,7 @@
     if (!el) return;
     var n = el.querySelector(".like-n");
     if (n) n.textContent = m.likes || 0;
+    if (liveSort === "likes") sortLive();
     var badge = el.querySelector(".badge");
     if (m.featured && !badge) {
       var d = document.createElement("div");
