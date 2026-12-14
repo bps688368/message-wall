@@ -209,7 +209,9 @@
         $("callBadge").textContent = "🍻 隔空敬酒";
         big.style.fontSize = "150px";
         big.innerHTML = '第 <b id="callTable">' + call.table + "</b> 桌";
-        $("callSub").textContent = "敬第 " + call.table + " 桌一杯，干杯！";
+        $("callSub").textContent = call.fromTable
+          ? "第 " + call.fromTable + " 桌敬第 " + call.table + " 桌一杯，干杯！"
+          : "敬第 " + call.table + " 桌一杯，干杯！";
         burst("applause", 36); burst("heart", 24);
       }
       $("tableCall").classList.add("show");

@@ -175,6 +175,14 @@
       </div>
       <button class="btn gold" type="button" id="cheersBtn" style="margin-top:12px">🥂 干杯！</button>
       <div class="stats" style="margin-top:10px">已有 <b id="cheersCount">0</b> 人干杯<span id="cheersNext"></span></div>
+      <label class="f" for="toastTableInput" style="margin-top:16px">🍻 敬其他桌一杯</label>
+      <div style="display:flex;gap:10px">
+        <input type="number" id="toastTableInput" min="1" max="99" inputmode="numeric" placeholder="桌号，如：8" autocomplete="off" style="flex:1">
+        <button class="btn" type="button" id="toastTableBtn" style="flex:1;margin-top:0">敬这一桌 🍻</button>
+      </div>
+      <p class="sub" style="margin-top:8px">敬酒会算进对方桌的干杯数，大屏幕还会全屏展示敬酒画面。</p>
+      <div class="okmsg" id="toastOk"></div>
+      <div class="err" id="toastErr"></div>
     </section>
 
     <section class="card" id="topCard">
@@ -425,6 +433,38 @@
         pollNow();
       }
     }).catch(function () { /* 干杯丢了不打扰用户，下次轮询会补 */ });
+  });
+  $("toastTableBtn").addEventListener("click", function () {
+    var toTable = Number($("toastTableInput").value);
+    $("toastOk").textContent = ""; $("toastErr").textContent = "";
+    if (!Number.isInteger(toTable) || toTable < 1 || toTable > 99) {
+      $("toastErr").textContent = "请填写要敬酒的桌号（1-99）。"; return;
+    }
+    if (toTable === S.tableNo) {
+      $("toastErr").textContent = "这是你自己的桌，选其他桌敬一杯吧。"; return;
+    }
+    $("toastTableBtn").disabled = true;
+    var r = $("toastTableBtn").getBoundingClientRect();
+    localBurst(r.left + r.width / 2, r.top, "🍻", 12);
+    fetchJSON("/api/table-toast", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: S.token, fromTable: S.tableNo, toTable: toTable }),
+    }).then(function (d) {
+      $("toastTableBtn").disabled = false;
+      if (d && d.ok) {
+        $("toastOk").textContent = "🍻 已敬第 " + toTable + " 桌一杯！" +
+          (d.shown ? "大屏幕正在全屏展示" : "已算进第 " + toTable + " 桌的干杯数");
+        $("cheersCount").textContent = d.totalCheers;
+        updateCheersNext(d.totalCheers);
+        pollNow();
+      } else {
+        $("toastErr").textContent = (d && d.error) || "敬酒失败，请稍后再试。";
+      }
+    }).catch(function () {
+      $("toastTableBtn").disabled = false;
+      $("toastErr").textContent = "网络异常，敬酒失败，请稍后再试。";
+    });
   });
   function updateCheersNext(total) {
     var next = [100, 200, 300].find(function (x) { return x > total; });
