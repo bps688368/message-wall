@@ -385,6 +385,19 @@ async function apiTableToast(db, body) {
 async function apiFeatured(db) {
   const totals = await readTotals(db);
   const featured = await getFeatured(db, totals.truthMode, totals.revealId);
+  // 精选大屏弹幕 = 后台精选 + 点赞前 10 名，合并去重；
+  // 真心话环节只滚匿名留言，避免实名留言混进来破坏猜人。
+  const topSql = totals.truthMode
+    ? "SELECT * FROM messages WHERE hidden = 0 AND anonymous = 1 ORDER BY likes DESC, created_at ASC LIMIT 10"
+    : "SELECT * FROM messages WHERE hidden = 0 ORDER BY likes DESC, created_at ASC LIMIT 10";
+  const top = (await db.prepare(topSql).bind().all()).results;
+  const seen = new Set(featured.map((m) => m.id));
+  for (const m of top) {
+    if (!(m.likes > 0) || seen.has(m.id)) continue;
+    const v = messageView(m, m.id === totals.revealId);
+    v.revealed = m.id === totals.revealId ? 1 : 0;
+    featured.push(v);
+  }
   return json({ ok: true, featured, truthMode: totals.truthMode, revealId: totals.revealId, serverNow: Date.now() });
 }
 
