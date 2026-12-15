@@ -128,6 +128,7 @@ async function readTotals(db) {
     status: ws ? (ws.status || "open") : "open",
     truthMode: ws && ws.truth_mode ? 1 : 0,
     revealId: ws ? (ws.reveal_id || null) : null,
+    revealUntil: ws ? (ws.reveal_until || null) : null,
     spotlightId: ws ? (ws.spotlight_id || null) : null,
     spotlightUntil: ws ? (ws.spotlight_until || null) : null,
     callTable: ws ? (ws.call_table || null) : null,
@@ -383,7 +384,17 @@ async function apiFeatured(db) {
     v.revealed = m.id === totals.revealId ? 1 : 0;
     featured.push(v);
   }
-  return json({ ok: true, featured, truthMode: totals.truthMode, revealId: totals.revealId, serverNow: Date.now() });
+  // 真心话揭示：后台选定一条，5 秒内精选大屏只展示这一条并翻转揭示实名
+  let reveal = null;
+  if (totals.revealId && (!totals.revealUntil || totals.revealUntil > Date.now())) {
+    const rm = await db.prepare("SELECT * FROM messages WHERE id = ?").bind(totals.revealId).first();
+    if (rm && !rm.hidden) {
+      reveal = messageView(rm, true);
+      reveal.until = totals.revealUntil;
+      reveal.stage = totals.revealUntil ? 2 : 1; // 1=展示匿名卡等猜，2=翻转揭示中
+    }
+  }
+  return json({ ok: true, featured, reveal, truthMode: totals.truthMode, revealId: totals.revealId, serverNow: Date.now() });
 }
 
 // ---------- 管理员接口 ----------
@@ -406,6 +417,7 @@ async function adminDashboard(db) {
   };
   return json({ ok: true, stats, tableCheers, messages: results.map((m) => messageView(m, true)),
     truthMode: totals.truthMode, revealId: totals.revealId,
+    revealStage: totals.revealId ? (totals.revealUntil ? 2 : 1) : 0,
     spotlightId: totals.spotlightId, spotlightUntil: totals.spotlightUntil,
     serverNow: Date.now() });
 }
@@ -448,7 +460,7 @@ async function adminTruth(db, body) {
     await db.prepare("UPDATE wall_state SET truth_mode = 1, updated_at = ? WHERE id = 1").bind(now).run();
   } else {
     // 关闭环节时顺手清除揭晓（揭晓只在真心话环节里有意义）
-    await db.prepare("UPDATE wall_state SET truth_mode = 0, reveal_id = NULL, updated_at = ? WHERE id = 1").bind(now).run();
+    await db.prepare("UPDATE wall_state SET truth_mode = 0, reveal_id = NULL, reveal_until = NULL, updated_at = ? WHERE id = 1").bind(now).run();
   }
   return json({ ok: true, truthMode: on });
 }
@@ -459,14 +471,21 @@ async function adminReveal(db, body) {
   const now = Date.now();
   await ensureWallState(db, now);
   if (!reveal) {
-    await db.prepare("UPDATE wall_state SET reveal_id = NULL, updated_at = ? WHERE id = 1").bind(now).run();
+    await db.prepare("UPDATE wall_state SET reveal_id = NULL, reveal_until = NULL, updated_at = ? WHERE id = 1").bind(now).run();
     return json({ ok: true, revealId: null });
   }
   const m = await db.prepare("SELECT id, anonymous FROM messages WHERE id = ?").bind(id).first();
   if (!m) return fail("留言不存在。", 404);
   if (!m.anonymous) return fail("只有匿名留言可以揭晓身份。");
-  await db.prepare("UPDATE wall_state SET reveal_id = ?, updated_at = ? WHERE id = 1").bind(id, now).run();
-  return json({ ok: true, revealId: id });
+  const totals = await readTotals(db);
+  if (totals.revealId === id && !totals.revealUntil) {
+    // 第二次点击：开始翻转，5 秒后自动切回弹幕
+    await db.prepare("UPDATE wall_state SET reveal_until = ?, updated_at = ? WHERE id = 1").bind(now + 5000, now).run();
+    return json({ ok: true, revealId: id, revealStage: 2 });
+  }
+  // 第一次点击：大屏只展示这一条匿名留言，等大家猜
+  await db.prepare("UPDATE wall_state SET reveal_id = ?, reveal_until = NULL, updated_at = ? WHERE id = 1").bind(id, now).run();
+  return json({ ok: true, revealId: id, revealStage: 1 });
 }
 
 async function adminSpotlight(db, body) {
