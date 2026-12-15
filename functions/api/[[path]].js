@@ -28,9 +28,9 @@ export const EFFECT_TYPES = ["heart", "flower", "applause", "firework"];
 export const MAX_NAME_LEN = 20;
 export const MAX_NICKNAME_LEN = 12;
 export const MAX_CONTENT_LEN = 100;
-export const RATE_LIMIT_MS = 8000; // 同一台手机两次留言至少间隔 8 秒
+export const RATE_LIMIT_MS = 0; // 留言不等候，发完可立即再发
 export const EFFECT_TTL_MS = 600000; // 特效行保留 10 分钟
-export const CHEERS_RATE_LIMIT_MS = 5000; // 同一人两次干杯至少间隔 5 秒
+export const CHEERS_RATE_LIMIT_MS = 3000; // 同一人两次敬酒至少间隔 3 秒
 export const CHEERS_MILESTONES = [100, 200, 300]; // 干杯总数里程碑：到整数关口放烟花
 export const SPOTLIGHT_MS = 10000; // 霸屏时长 10 秒
 export const TABLE_CALL_MS = 12000; // 桌号互动全屏展示 12 秒
@@ -361,7 +361,7 @@ async function apiTableToast(db, body) {
   if (!totals.callUntil || totals.callUntil <= now) {
     await db.prepare(
       "UPDATE wall_state SET call_table = ?, call_kind = 'toast', call_msg_id = NULL, call_data = ?, call_until = ?, updated_at = ? WHERE id = 1"
-    ).bind(toTable, fromTable ? String(fromTable) : null, now + TABLE_CALL_MS, now).run();
+    ).bind(toTable, fromTable ? String(fromTable) : null, now + 4000, now).run();
     shown = true;
   }
   return json({ ok: true, toTable, totalCheers: totals.totalCheers + 1, shown });
