@@ -214,7 +214,7 @@
 
   // ---------- 渲染：签名不变不重建（签名含环节状态，开关变化也重建按钮） ----------
   function signatureOf(d) {
-    return (d.truthMode ? "T1|" : "T0|") + (d.revealId || "") + "|" + (d.spotlightId || "") + "|" +
+    return (d.truthMode ? "T1|" : "T0|") + (d.revealId || "") + "-" + (d.revealStage || 0) + "|" + (d.spotlightId || "") + "|" +
       JSON.stringify((d.messages || []).map(function (m) { return [m.id, m.featured, m.hidden, m.likes, m.content, m.anonymous, m.nickname]; }));
   }
   function applyDashboard(d) {
@@ -231,6 +231,7 @@
     // 真心话开关状态（每轮都刷新，不依赖列表签名）
     S.truthMode = d.truthMode === 1 ? 1 : 0;
     S.revealId = d.revealId || null;
+    S.revealStage = d.revealStage || 0;
     $("truthBtn").textContent = S.truthMode ? "关闭真心话环节" : "开启真心话环节";
     $("truthState").textContent = S.truthMode
       ? "当前：已开启 🎭 精选大屏只轮播匿名留言" + (S.revealId ? " · 正在揭晓第 " + S.revealId + " 条" : "")
@@ -272,7 +273,9 @@
           (m.hidden ? "" : '<button type="button" class="btn small" data-op="spotlight" data-id="' + m.id + '">🌟 霸屏 10 秒</button>') +
           (m.featured && !m.hidden && !m.anonymous ? '<button type="button" class="btn small gold" data-op="lucky" data-id="' + m.id + '">🎁 选为幸运留言</button>' : "") +
           (m.anonymous && m.featured && !m.hidden
-            ? '<button type="button" class="btn small gold" data-op="reveal" data-id="' + m.id + '" data-v="' + (S.revealId === m.id ? 0 : 1) + '">' + (S.revealId === m.id ? "隐藏身份" : "🎭 揭晓身份") + "</button>"
+            ? (S.revealId === m.id && S.revealStage === 1
+                ? '<button type="button" class="btn small" style="background:linear-gradient(135deg,#7c3aed,#db2777);color:#fff" data-op="reveal" data-id="' + m.id + '" data-v="1">🔄 翻转揭示（5秒）</button>'
+                : '<button type="button" class="btn small gold" data-op="reveal" data-id="' + m.id + '" data-v="1">🎭 揭示身份</button>')
             : "") +
           '<button type="button" class="btn small danger" data-op="delete" data-id="' + m.id + '">删除</button>' +
         "</div>";

@@ -113,6 +113,25 @@
   .dm-card .dm-who .dm-likes { color: #fda4af; }
   .dm-card .dm-reveal { color: var(--gold); font-weight: 800; }
   #dmEmpty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  /* 真心话揭示：单条留言卡翻转，5 秒后自动切回弹幕 */
+  #revealOverlay { position: fixed; inset: 0; z-index: 58; display: none; pointer-events: none;
+    background: radial-gradient(1000px 600px at 50% 30%, rgba(124,58,237,.5), transparent 70%),
+      linear-gradient(135deg, rgba(5,10,46,.94), rgba(30,27,110,.94) 55%, rgba(59,29,143,.94));
+    align-items: center; justify-content: center; padding: 40px; perspective: 1600px; }
+  #revealOverlay.show { display: flex; }
+  .flip-card { width: min(1100px, 92%); height: 460px; position: relative;
+    transform-style: preserve-3d; transition: transform 1.4s cubic-bezier(.4,.1,.2,1); }
+  .flip-card.flipped { transform: rotateY(180deg); }
+  .flip-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    background: rgba(10,16,64,.72); border: 1px solid rgba(251,191,36,.65); border-radius: 28px;
+    padding: 48px 64px; box-shadow: 0 20px 60px rgba(2,6,32,.55), inset 0 1px 0 rgba(255,255,255,.18); }
+  .flip-back { transform: rotateY(180deg); }
+  .flip-face .badge { display: inline-block; background: linear-gradient(135deg, #f59e0b, #d97706);
+    font-size: 22px; font-weight: 800; letter-spacing: 3px; border-radius: 999px; padding: 9px 26px; }
+  .flip-face .text { font-size: 56px; line-height: 1.45; font-weight: 800; margin-top: 30px; word-break: break-word; }
+  .flip-face .who { font-size: 30px; color: #e6e9ff; margin-top: 28px; }
+  .flip-face .real-name { font-size: 44px; font-weight: 900; color: var(--gold); margin-top: 24px; }
   .footer { flex: none; text-align: center; color: #9aa5d6; font-size: 14px; margin-top: 14px; }
   .netbar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50;
     display: none; background: rgba(220,38,38,.92); padding: 10px 20px; border-radius: 999px; font-size: 16px; }
@@ -146,6 +165,19 @@
   <span class="badge" id="callBadge">🎉 幸运桌号</span>
   <div class="big" id="callBig">第 <b id="callTable">8</b> 桌</div>
   <div class="sub2" id="callSub">请全桌起立，接受全场敬酒！</div>
+</div></div>
+<div id="revealOverlay"><div class="flip-card" id="flipCard">
+  <div class="flip-face flip-front">
+    <span class="badge">🎭 匿名真心话</span>
+    <div class="text" id="revealFrontText"></div>
+    <div class="who" id="revealFrontWho"></div>
+    <div class="who">🎭 猜猜是谁写的？</div>
+  </div>
+  <div class="flip-face flip-back">
+    <span class="badge">🎉 真相揭晓</span>
+    <div class="text" id="revealBackText"></div>
+    <div class="real-name" id="revealRealName"></div>
+  </div>
 </div></div>
 <div class="corner">
   <span class="pill hidden" id="top1Pill">🥇 人气第一：<b id="top1Name"></b> ❤️ <span id="top1Likes"></span></span>
@@ -660,6 +692,43 @@
     });
   }
 
+  // ---------- 真心话揭示：只展示选定一条，翻转 5 秒后切回弹幕 ----------
+  var revealKey = null, revealTimer = null;
+  function showReveal(reveal) {
+    if (!reveal) {
+      if (revealKey && revealKey.indexOf("-1") > 0) {
+        // 阶段一被取消：收起卡片切回弹幕
+        revealKey = null;
+        $("revealOverlay").classList.remove("show");
+        $("flipCard").classList.remove("flipped");
+      }
+      return;
+    }
+    var key = reveal.id + "-" + reveal.stage + "-" + (reveal.until || "");
+    if (key === revealKey) return;
+    revealKey = key;
+    $("revealFrontText").textContent = reveal.content;
+    $("revealFrontWho").textContent = "—— " + (reveal.nickname || "匿名嘉宾");
+    $("revealBackText").textContent = reveal.content;
+    $("revealRealName").textContent = "🎉 原来是 " + reveal.name + "！";
+    var card = $("flipCard");
+    $("revealOverlay").classList.add("show");
+    clearTimeout(revealTimer);
+    if (reveal.stage === 1) {
+      // 第一次点击：只展示匿名留言卡，等大家猜，不翻转
+      card.classList.remove("flipped");
+    } else {
+      // 第二次点击：翻转揭示实名，撒花，整个过程 5 秒后切回弹幕
+      card.classList.add("flipped");
+      setTimeout(function () { burst("flower", 60); burst("heart", 30); }, 700);
+      revealTimer = setTimeout(function () {
+        $("revealOverlay").classList.remove("show");
+        card.classList.remove("flipped");
+        revealKey = null;
+      }, 5000);
+    }
+  }
+
   // ---------- 霸屏遮罩：轮询返回 spotlight 就显示，返回 null 就收起 ----------
   var spotId = null, spotTimer = null, spotStart = 0;
   function showSpotlight(sp) {
@@ -721,6 +790,7 @@
         // 环节模式 / 揭晓 id 变了也要重渲染（签名里含这两项）
         var prevTruth = S.truthMode;
         var prevSet = JSON.stringify(S.featured.map(function (m) { return [m.id, m.revealed || 0]; }));
+        showReveal(feat.reveal || null);
         S.truthMode = feat.truthMode === 1 ? 1 : 0;
         S.revealId = feat.revealId || null;
         var list = feat.featured || [];
