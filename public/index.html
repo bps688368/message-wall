@@ -43,12 +43,17 @@
   .card h2 { font-size: 17px; margin-bottom: 4px; }
   .card .sub { color: #c7d2fe; font-size: 13px; line-height: 1.6; }
   label.f { display: block; font-size: 14px; font-weight: 600; margin: 14px 0 6px; color: #dbe4ff; }
-  input[type=text], textarea { width: 100%; padding: 13px 12px; font-size: 16px; font-family: inherit;
+  input[type=text], input[type=number], textarea { width: 100%; padding: 13px 12px; font-size: 16px; font-family: inherit;
     border: 1.5px solid rgba(255,255,255,.35); border-radius: 12px;
     background: rgba(255,255,255,.08); color: #fff; }
   input::placeholder, textarea::placeholder { color: #9aa5d6; }
   input:focus, textarea:focus { outline: none; border-color: #a78bfa;
     box-shadow: 0 0 0 3px rgba(124,58,237,.4), 0 0 16px rgba(124,58,237,.35); }
+  /* 桌号格子放大，方便看清填写 */
+  #tableInput, #toastTableInput { padding: 16px 12px; font-size: 22px; font-weight: 700;
+    text-align: center; letter-spacing: 2px; border: 2px solid rgba(251,191,36,.65);
+    border-radius: 14px; background: rgba(251,191,36,.10); }
+  #tableInput::placeholder, #toastTableInput::placeholder { font-size: 16px; font-weight: 400; letter-spacing: 0; }
   textarea { min-height: 96px; resize: vertical; line-height: 1.6; }
   .counter { text-align: right; color: #9aa5d6; font-size: 12px; margin-top: 6px; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
