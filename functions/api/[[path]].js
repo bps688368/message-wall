@@ -207,6 +207,7 @@ async function apiWall(db, url) {
   const lite = url.searchParams.get("lite") === "1";
   const wantLikes = url.searchParams.get("likes") === "1";
   const wantStats = url.searchParams.get("stats") === "1";
+  const isWallPage = url.searchParams.get("wall") === "1";
   const ids = parseIds(url.searchParams.get("ids"));
 
   // 计数器 + 环节状态只读 wall_state 这一行，不扫描全表（手机热路径）。
@@ -221,7 +222,7 @@ async function apiWall(db, url) {
     db.prepare("SELECT table_no, count FROM table_cheers ORDER BY count DESC, table_no ASC LIMIT 3").bind(),
   ];
   if (ids.length) {
-    stmts.push(db.prepare("SELECT * FROM messages WHERE id IN (" + ids.join(",") + ")").bind());
+    stmts.push(db.prepare("SELECT id, likes, featured FROM messages WHERE id IN (" + ids.join(",") + ")").bind());
   }
   if (!lite) {
     stmts.push(db.prepare("SELECT * FROM effects WHERE id > ? ORDER BY id ASC LIMIT 20").bind(effectsSince));
@@ -234,10 +235,10 @@ async function apiWall(db, url) {
   const fresh = batched[bi++].results;
   const topLiked = batched[bi++].results.filter((m) => (m.likes || 0) > 0).map((m) => messageView(m));
   const tableCheers = batched[bi++].results.filter((r) => r.count > 0).map((r) => ({ table: r.table_no, count: r.count }));
-  const mine = ids.length ? batched[bi++].results.map((m) => messageView(m, true)) : [];
+  const mine = ids.length ? batched[bi++].results.map((m) => ({ id: m.id, likes: m.likes || 0, featured: m.featured ? 1 : 0 })) : [];
   const e = !lite ? batched[bi++] : { results: [] };
   const likeCounts = wantLikes ? batched[bi++].results.map((x) => ({ id: x.id, likes: x.likes || 0 })) : [];
-  const featured = lite ? [] : await getFeatured(db, totals.truthMode, totals.revealId);
+  const featured = (lite || isWallPage) ? [] : await getFeatured(db, totals.truthMode, totals.revealId);
   if (wantStats) {
     const r = await db.prepare("SELECT sender_token FROM messages WHERE hidden = 0").bind().all();
     totals.participants = new Set(r.results.map((x) => x.sender_token).filter(Boolean)).size;
@@ -369,7 +370,7 @@ async function apiTableToast(db, body) {
   return json({ ok: true, toTable, totalCheers: totals.totalCheers + 1, shown });
 }
 
-async function apiFeatured(db) {
+async function apiFeatured(db, url) {
   const totals = await readTotals(db);
   const featured = await getFeatured(db, totals.truthMode, totals.revealId);
   // 精选大屏弹幕 = 后台精选 + 点赞前 10 名，合并去重；
@@ -395,7 +396,32 @@ async function apiFeatured(db) {
       reveal.stage = totals.revealUntil ? 2 : 1; // 1=展示匿名卡等猜，2=翻转揭示中
     }
   }
-  return json({ ok: true, featured, reveal, truthMode: totals.truthMode, revealId: totals.revealId, serverNow: Date.now() });
+  // 精选页一个请求拿齐：特效、干杯榜、霸屏、全屏互动，不再并发第二个轮询
+  const effectsSince = Number(url && url.searchParams.get("effectsSince") || 0) || 0;
+  const now = Date.now();
+  const batched = await db.batch([
+    db.prepare("SELECT * FROM effects WHERE id > ? ORDER BY id ASC LIMIT 20").bind(effectsSince),
+    db.prepare("SELECT table_no, count FROM table_cheers ORDER BY count DESC, table_no ASC LIMIT 3").bind(),
+  ]);
+  const spotlight = await getSpotlight(db, totals, now);
+  let tableCall = null;
+  if (totals.callKind && totals.callUntil && totals.callUntil > now) {
+    tableCall = { table: totals.callTable, kind: totals.callKind, until: totals.callUntil };
+    if (totals.callKind === "lucky_msg" && totals.callMsgId) {
+      const lm = await db.prepare("SELECT * FROM messages WHERE id = ?").bind(totals.callMsgId).first();
+      if (lm && !lm.hidden) tableCall.message = messageView(lm);
+      else tableCall = null;
+    }
+    if (totals.callKind === "toast" && totals.callData) tableCall.fromTable = Number(totals.callData) || null;
+    if (totals.callKind === "cheers_top" && totals.callData) {
+      try { tableCall.top = JSON.parse(totals.callData); } catch (e) { tableCall.top = []; }
+    }
+  }
+  const topLiked = top.filter((m) => (m.likes || 0) > 0).slice(0, 3).map((m) => messageView(m));
+  return json({ ok: true, featured, reveal, truthMode: totals.truthMode, revealId: totals.revealId,
+    effects: batched[0].results.map(effectView),
+    tableCheers: batched[1].results.filter((r) => r.count > 0).map((r) => ({ table: r.table_no, count: r.count })),
+    topLiked, spotlight, tableCall, serverNow: now });
 }
 
 // ---------- 管理员接口 ----------
@@ -645,7 +671,7 @@ export async function onRequest(context) {
     if (request.method === "POST" && path === "/api/effect") return apiEffect(db, await request.json());
     if (request.method === "POST" && path === "/api/cheers") return apiCheers(db, await request.json());
     if (request.method === "POST" && path === "/api/table-toast") return apiTableToast(db, await request.json());
-    if (request.method === "GET" && path === "/api/featured") return apiFeatured(db);
+    if (request.method === "GET" && path === "/api/featured") return apiFeatured(db, url);
     if (path.startsWith("/api/admin")) {
       const chk = checkAdmin(request, env);
       if (!chk.ok) return fail(chk.error, 401);
