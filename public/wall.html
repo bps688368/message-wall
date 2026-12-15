@@ -772,7 +772,7 @@
     if (S.inFlight) { schedulePoll(2000); return; }
     S.inFlight = true;
     S.pollCount++;
-    var url = "/api/wall?since=" + S.lastId + "&effectsSince=" + S.lastEffectId;
+    var url = "/api/wall?wall=1&since=" + S.lastId + "&effectsSince=" + S.lastEffectId;
     if (S.pollCount % 10 === 0) url += "&likes=1";   // 每 20 秒刷新一次卡片点赞数（原地更新）
     fetchJSON(url, 8000).then(function (d) {
       S.inFlight = false;

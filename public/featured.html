@@ -778,12 +778,10 @@
   function pollTick() {
     if (S.inFlight) { setTimeout(pollTick, 4000); return; }
     S.inFlight = true;
-    Promise.all([
-      fetchJSON("/api/featured", 8000).catch(function () { return null; }),
-      fetchJSON("/api/wall?lite=1&effectsSince=" + S.lastEffectId, 8000).catch(function () { return null; }),
-    ]).then(function (res) {
+    fetchJSON("/api/featured?effectsSince=" + S.lastEffectId, 8000).catch(function () { return null; })
+    .then(function (feat) {
       S.inFlight = false;
-      var feat = res[0], wall = res[1];
+      var wall = feat;
       if (feat && feat.ok) {
         S.lastOk = Date.now();
         $("netbar").classList.remove("show");

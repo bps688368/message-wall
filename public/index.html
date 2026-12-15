@@ -555,6 +555,7 @@
 
   // ---------- 轮询：回包后再约下一轮（递归 setTimeout），带 in-flight 守卫 ----------
   function pollTick() {
+    if (document.hidden) { schedulePoll(8000); return; } // 切后台/锁屏时降频，省电省流量
     if (S.pollInFlight) { schedulePoll(3200 + Math.random() * 1200); return; }
     S.pollInFlight = true;
     var visibleIds = Object.keys(liveById).slice(-20);
@@ -591,6 +592,9 @@
   }
   function pollNow() { clearTimeout(S.pollTimer); pollTick(); }
   function startPoll() { pollNow(); startHeartbeat(); }
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && S.name) pollNow(); // 回到前台立刻刷新
+  });
   // 看门狗：500ms 心跳，10 秒无成功回包就提示重连
   function startHeartbeat() {
     if (S.heartbeatTimer) return;
