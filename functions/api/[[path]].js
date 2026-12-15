@@ -129,6 +129,7 @@ async function readTotals(db) {
     truthMode: ws && ws.truth_mode ? 1 : 0,
     revealId: ws ? (ws.reveal_id || null) : null,
     revealUntil: ws ? (ws.reveal_until || null) : null,
+    luckyId: ws ? (ws.lucky_id || null) : null,
     spotlightId: ws ? (ws.spotlight_id || null) : null,
     spotlightUntil: ws ? (ws.spotlight_until || null) : null,
     callTable: ws ? (ws.call_table || null) : null,
@@ -418,6 +419,7 @@ async function adminDashboard(db) {
   return json({ ok: true, stats, tableCheers, messages: results.map((m) => messageView(m, true)),
     truthMode: totals.truthMode, revealId: totals.revealId,
     revealStage: totals.revealId ? (totals.revealUntil ? 2 : 1) : 0,
+    luckyId: totals.luckyId,
     spotlightId: totals.spotlightId, spotlightUntil: totals.spotlightUntil,
     serverNow: Date.now() });
 }
@@ -511,25 +513,35 @@ async function adminSpotlightClear(db) {
 }
 
 async function adminLuckyMessage(db, body) {
-  // 幸运留言：只从实名精选留言里抽（匿名留言不进池，避免请人上台尴尬）。
-  let m = null;
+  // 幸运留言两步：先在留言列表点按钮锁定一条（不上大屏），
+  // 再点「抽取幸运留言」才上大屏；没锁定时随机抽一条实名精选。
+  const now = Date.now();
+  await ensureWallState(db, now);
   const id = Number(body.id);
-  if (id) {
-    m = await db.prepare("SELECT * FROM messages WHERE id = ?").bind(id).first();
+  if (body.mode === "lock" && id) {
+    const m = await db.prepare("SELECT * FROM messages WHERE id = ?").bind(id).first();
     if (!m) return fail("留言不存在。", 404);
     if (!m.featured || m.hidden) return fail("只能选已精选且未隐藏的留言。");
     if (m.anonymous) return fail("幸运留言只从实名精选留言里选，这条是匿名发布的。");
-  } else {
+    await db.prepare("UPDATE wall_state SET lucky_id = ?, updated_at = ? WHERE id = 1").bind(id, now).run();
+    return json({ ok: true, locked: true, luckyId: id });
+  }
+  // 抽取：优先展示已锁定的，没锁定就随机抽
+  const totals = await readTotals(db);
+  let m = null;
+  if (totals.luckyId) {
+    m = await db.prepare("SELECT * FROM messages WHERE id = ?").bind(totals.luckyId).first();
+    if (m && (m.hidden || !m.featured || m.anonymous)) m = null;
+  }
+  if (!m) {
     const rows = (await db.prepare(
       "SELECT * FROM messages WHERE featured = 1 AND hidden = 0 AND anonymous = 0 ORDER BY featured_at DESC LIMIT 100"
     ).bind().all()).results;
     if (!rows.length) return fail("还没有实名精选留言，先在留言列表里精选几条实名留言再抽。");
     m = rows[Math.floor(Math.random() * rows.length)];
   }
-  const now = Date.now();
-  await ensureWallState(db, now);
   await db.prepare(
-    "UPDATE wall_state SET call_table = NULL, call_kind = 'lucky_msg', call_msg_id = ?, call_data = NULL, call_until = ?, updated_at = ? WHERE id = 1"
+    "UPDATE wall_state SET call_table = NULL, call_kind = 'lucky_msg', call_msg_id = ?, call_data = NULL, call_until = ?, lucky_id = NULL, updated_at = ? WHERE id = 1"
   ).bind(m.id, now + TABLE_CALL_MS, now).run();
   await db.prepare("INSERT INTO effects (type, count, created_at) VALUES ('firework', 40, ?)").bind(now).run();
   return json({ ok: true, message: messageView(m, true), until: now + TABLE_CALL_MS });
