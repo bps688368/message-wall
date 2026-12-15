@@ -433,7 +433,8 @@
     var medals = ["🥇", "🥈", "🥉"];
     $("tableCheersList").innerHTML = (list && list.length)
       ? list.map(function (x, i) {
-          return "<div>" + medals[i] + " 第 " + x.table + " 桌 · <b>" + x.count + "</b> 杯</div>";
+          return '<div style="display:flex;justify-content:space-between;align-items:center">' +
+            "<span>" + medals[i] + " 第 " + x.table + ' 桌</span><span>🍻 <b>' + x.count + "</b> 杯</span></div>";
         }).join("")
       : "暂无敬酒，快敬别桌一杯吧";
   }
