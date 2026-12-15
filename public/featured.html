@@ -706,7 +706,7 @@
 
   // ---------- 轮询：精选列表 + 特效，回包后再约下一轮 ----------
   function pollTick() {
-    if (S.inFlight) { setTimeout(pollTick, 3000); return; }
+    if (S.inFlight) { setTimeout(pollTick, 4000); return; }
     S.inFlight = true;
     Promise.all([
       fetchJSON("/api/featured", 8000).catch(function () { return null; }),
@@ -777,10 +777,10 @@
           }
         }
       }
-      setTimeout(pollTick, 3000);
+      setTimeout(pollTick, 4000);
     }).catch(function () {
       S.inFlight = false;
-      setTimeout(pollTick, 3000);
+      setTimeout(pollTick, 4000);
     });
   }
   setInterval(function () {

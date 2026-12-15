@@ -541,14 +541,14 @@
 
   // ---------- 轮询：回包后再约下一轮（递归 setTimeout），带 in-flight 守卫 ----------
   function pollTick() {
-    if (S.pollInFlight) { schedulePoll(3000); return; }
+    if (S.pollInFlight) { schedulePoll(3200 + Math.random() * 1200); return; }
     S.pollInFlight = true;
     var visibleIds = Object.keys(liveById).slice(-20);
-    var url = "/api/wall?since=" + S.lastMsgId + "&effectsSince=" + S.lastEffectId +
+    var url = "/api/wall?lite=1&since=" + S.lastMsgId + "&effectsSince=" + S.lastEffectId +
       (visibleIds.length ? "&ids=" + visibleIds.join(",") : "");
     fetchJSON(url, null, 8000).then(function (d) {
       S.pollInFlight = false;
-      if (!d || !d.ok) { schedulePoll(3000); return; }
+      if (!d || !d.ok) { schedulePoll(3200 + Math.random() * 1200); return; }
       S.lastPollOk = Date.now();
       $("netbar").classList.remove("show");
       if (d.totals) {
@@ -565,10 +565,10 @@
       (d.effects || []).forEach(function (e) {
         if (e.id > S.lastEffectId) S.lastEffectId = e.id;
       });
-      schedulePoll(3000);
+      schedulePoll(3200 + Math.random() * 1200);
     }).catch(function () {
       S.pollInFlight = false;
-      schedulePoll(3000);
+      schedulePoll(3200 + Math.random() * 1200);
     });
   }
   function schedulePoll(ms) {

@@ -122,7 +122,7 @@
 
     <div class="card">
       <h2>🎁 幸运留言 · 🍻 干杯榜（大屏全屏展示 12 秒）</h2>
-      <p class="sub" style="text-align:left">幸运留言：点下面按钮从<b>精选留言</b>里随机抽一条上大屏，邀请留言人上台互动领小礼品；想指定哪条，就在下方留言列表里对那条精选留言点「🎁 选为幸运留言」。桌号平时不显示在留言墙上，只在这里和干杯榜出现。</p>
+      <p class="sub" style="text-align:left">幸运留言：点下面按钮从<b>实名精选留言</b>里随机抽一条上大屏（匿名留言不参加），邀请留言人上台互动领小礼品；想指定哪条，就在下方留言列表里对那条精选留言点「🎁 选为幸运留言」。桌号平时不显示在留言墙上，只在这里和干杯榜出现。</p>
       <div class="toolbar" style="margin-top:12px">
         <button class="btn gold" type="button" id="luckyMsgBtn">🎁 随机抽幸运留言</button>
       </div>
@@ -270,7 +270,7 @@
           '<button type="button" class="btn small ' + (m.featured ? "ghost" : "gold") + '" data-op="feature" data-id="' + m.id + '" data-v="' + (m.featured ? 0 : 1) + '">' + (m.featured ? "取消精选" : "⭐ 精选") + "</button>" +
           '<button type="button" class="btn small ghost" data-op="hide" data-id="' + m.id + '" data-v="' + (m.hidden ? 0 : 1) + '">' + (m.hidden ? "恢复显示" : "隐藏") + "</button>" +
           (m.hidden ? "" : '<button type="button" class="btn small" data-op="spotlight" data-id="' + m.id + '">🌟 霸屏 10 秒</button>') +
-          (m.featured && !m.hidden ? '<button type="button" class="btn small gold" data-op="lucky" data-id="' + m.id + '">🎁 选为幸运留言</button>' : "") +
+          (m.featured && !m.hidden && !m.anonymous ? '<button type="button" class="btn small gold" data-op="lucky" data-id="' + m.id + '">🎁 选为幸运留言</button>' : "") +
           (m.anonymous && m.featured && !m.hidden
             ? '<button type="button" class="btn small gold" data-op="reveal" data-id="' + m.id + '" data-v="' + (S.revealId === m.id ? 0 : 1) + '">' + (S.revealId === m.id ? "隐藏身份" : "🎭 揭晓身份") + "</button>"
             : "") +
