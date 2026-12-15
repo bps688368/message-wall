@@ -122,9 +122,9 @@
 
     <div class="card">
       <h2>🎁 幸运留言 · 🍻 干杯榜（大屏全屏展示 12 秒）</h2>
-      <p class="sub" style="text-align:left">幸运留言：点下面按钮从<b>实名精选留言</b>里随机抽一条上大屏（匿名留言不参加），邀请留言人上台互动领小礼品；想指定哪条，就在下方留言列表里对那条精选留言点「🎁 选为幸运留言」。桌号平时不显示在留言墙上，只在这里和干杯榜出现。</p>
+      <p class="sub" style="text-align:left">幸运留言：点下面按钮从<b>实名精选留言</b>里随机抽一条上大屏（匿名留言不参加），邀请留言人上台互动领小礼品；想指定哪条，就在下方留言列表里点绿色的「🎁 锁定幸运留言」（锁定后不上大屏），再点「🎲 抽取幸运留言」才展示；没锁定时点抽取就随机抽一条。桌号平时不显示在留言墙上，只在这里和干杯榜出现。</p>
       <div class="toolbar" style="margin-top:12px">
-        <button class="btn gold" type="button" id="luckyMsgBtn">🎁 随机抽幸运留言</button>
+        <button class="btn" type="button" id="luckyMsgBtn" style="background:linear-gradient(135deg,#059669,#0d9488);color:#fff">🎲 抽取幸运留言</button>
       </div>
       <p class="sub" style="text-align:left;margin-top:14px">干杯榜：大家手机敬别桌的酒按被敬桌累计，后台也可以为某个桌号敬酒 +1；公布前三名时大屏全屏展示，请这三桌全桌一起喝一杯。</p>
       <div class="toolbar" style="margin-top:10px">
@@ -214,7 +214,7 @@
 
   // ---------- 渲染：签名不变不重建（签名含环节状态，开关变化也重建按钮） ----------
   function signatureOf(d) {
-    return (d.truthMode ? "T1|" : "T0|") + (d.revealId || "") + "-" + (d.revealStage || 0) + "|" + (d.spotlightId || "") + "|" +
+    return (d.truthMode ? "T1|" : "T0|") + (d.revealId || "") + "-" + (d.revealStage || 0) + "-" + (d.luckyId || "") + "|" + (d.spotlightId || "") + "|" +
       JSON.stringify((d.messages || []).map(function (m) { return [m.id, m.featured, m.hidden, m.likes, m.content, m.anonymous, m.nickname]; }));
   }
   function applyDashboard(d) {
@@ -232,6 +232,7 @@
     S.truthMode = d.truthMode === 1 ? 1 : 0;
     S.revealId = d.revealId || null;
     S.revealStage = d.revealStage || 0;
+    S.luckyId = d.luckyId || null;
     $("truthBtn").textContent = S.truthMode ? "关闭真心话环节" : "开启真心话环节";
     $("truthState").textContent = S.truthMode
       ? "当前：已开启 🎭 精选大屏只轮播匿名留言" + (S.revealId ? " · 正在揭晓第 " + S.revealId + " 条" : "")
@@ -271,7 +272,11 @@
           '<button type="button" class="btn small ' + (m.featured ? "ghost" : "gold") + '" data-op="feature" data-id="' + m.id + '" data-v="' + (m.featured ? 0 : 1) + '">' + (m.featured ? "取消精选" : "⭐ 精选") + "</button>" +
           '<button type="button" class="btn small ghost" data-op="hide" data-id="' + m.id + '" data-v="' + (m.hidden ? 0 : 1) + '">' + (m.hidden ? "恢复显示" : "隐藏") + "</button>" +
           (m.hidden ? "" : '<button type="button" class="btn small" data-op="spotlight" data-id="' + m.id + '">🌟 霸屏 10 秒</button>') +
-          (m.featured && !m.hidden && !m.anonymous ? '<button type="button" class="btn small gold" data-op="lucky" data-id="' + m.id + '">🎁 选为幸运留言</button>' : "") +
+          (m.featured && !m.hidden && !m.anonymous
+            ? (S.luckyId === m.id
+                ? '<button type="button" class="btn small" style="background:linear-gradient(135deg,#059669,#0d9488);color:#fff;outline:2px solid #34d399" data-op="lucky" data-id="' + m.id + '">🔒 已锁定幸运留言</button>'
+                : '<button type="button" class="btn small" style="background:linear-gradient(135deg,#059669,#0d9488);color:#fff" data-op="lucky" data-id="' + m.id + '">🎁 锁定幸运留言</button>')
+            : "") +
           (m.anonymous && m.featured && !m.hidden
             ? (S.revealId === m.id && S.revealStage === 1
                 ? '<button type="button" class="btn small" style="background:linear-gradient(135deg,#7c3aed,#db2777);color:#fff" data-op="reveal" data-id="' + m.id + '" data-v="1">🔄 翻转揭示（5秒）</button>'
@@ -355,9 +360,12 @@
   function luckyMessage(id) {
     fetchJSON("/api/admin/lucky-message", {
       method: "POST", headers: headers(),
-      body: JSON.stringify(id ? { id: id } : {}),
+      body: JSON.stringify(id ? { id: id, mode: "lock" } : { mode: "draw" }),
     }).then(function (d) {
-      if (d && d.ok) {
+      if (d && d.ok && d.locked) {
+        $("tableCallOk").textContent = "🔒 已锁定幸运留言（还没上大屏），点「抽取幸运留言」时展示这一条。";
+        pollNow();
+      } else if (d && d.ok) {
         $("tableCallOk").textContent = "🎁 幸运留言已上大屏：「" + d.message.content + "」—— " + d.message.name;
         pollNow();
       } else $("dashErr").textContent = (d && d.error) || "操作失败。";
