@@ -42,12 +42,11 @@ export function parseTableNo(v) {
 // 手机/投屏高频轮询也不扫 cheers 全表。
 async function bumpTableCheers(db, tableNo) {
   if (!tableNo) return;
-  const r = await db.prepare(
-    "UPDATE table_cheers SET count = count + 1 WHERE table_no = ?"
-  ).bind(tableNo).run();
-  if (!r.meta || !r.meta.changes) {
-    await db.prepare("INSERT INTO table_cheers (table_no, count) VALUES (?, 1)").bind(tableNo).run();
-  }
+  // 先占行再 +1：多人同时敬同一桌也不会主键冲突报错
+  await db.batch([
+    db.prepare("INSERT OR IGNORE INTO table_cheers (table_no, count) VALUES (?, 0)").bind(tableNo),
+    db.prepare("UPDATE table_cheers SET count = count + 1 WHERE table_no = ?").bind(tableNo),
+  ]);
 }
 async function readTableCheers(db, limit) {
   const rows = (await db.prepare(
@@ -212,51 +211,38 @@ async function apiWall(db, url) {
   const totals = await readTotals(db);
   const now = Date.now();
 
-  // 新留言：只返回 id > since 且未隐藏的（投屏滚动用），最多 100 条。
-  let fresh = [];
-  let featured = [];
-  if (!lite) {
-    const r = await db.prepare(
-      "SELECT * FROM messages WHERE id > ? AND hidden = 0 ORDER BY id ASC LIMIT 100"
-    ).bind(since).all();
-    fresh = r.results;
-    featured = await getFeatured(db, totals.truthMode, totals.revealId);
-  }
-  // 人气榜 TOP 3：按点赞倒序、同赞先发者在前；只取有赞的（无赞时榜单为空）。
-  // lite 也返回（手机人气榜用），每次只读 3 行，不做 COUNT(*）。
-  const topRes = await db.prepare(
-    "SELECT * FROM messages WHERE hidden = 0 ORDER BY likes DESC, created_at ASC LIMIT 3"
-  ).bind().all();
-  const topLiked = topRes.results.filter((m) => (m.likes || 0) > 0).map((m) => messageView(m));
-  // 我发过的留言（手机“我的留言”刷新点赞 / 精选状态用），最多 20 条。
-  // 回给本人：显示实名，不论是否匿名发布。
-  let mine = [];
+  // 新留言：只返回 id > since 且未隐藏的，最多 100 条（手机实时留言 + 投屏滚动共用）。
+  // lite=1 是手机轮询：不查精选/霸屏/全屏互动/特效，手机用不到，省掉一半查询。
+  const stmts = [
+    db.prepare("SELECT * FROM messages WHERE id > ? AND hidden = 0 ORDER BY id ASC LIMIT 100").bind(since),
+    db.prepare("SELECT * FROM messages WHERE hidden = 0 ORDER BY likes DESC, created_at ASC LIMIT 3").bind(),
+    db.prepare("SELECT table_no, count FROM table_cheers ORDER BY count DESC, table_no ASC LIMIT 3").bind(),
+  ];
   if (ids.length) {
-    const r = await db.prepare(
-      "SELECT * FROM messages WHERE id IN (" + ids.join(",") + ")"
-    ).bind().all();
-    mine = r.results.map((m) => messageView(m, true));
+    stmts.push(db.prepare("SELECT * FROM messages WHERE id IN (" + ids.join(",") + ")").bind());
   }
-  // 参与人数（去重 token）：只有投屏页每 30 秒带 stats=1 才算，手机绝不算。
+  if (!lite) {
+    stmts.push(db.prepare("SELECT * FROM effects WHERE id > ? ORDER BY id ASC LIMIT 20").bind(effectsSince));
+  }
+  if (wantLikes) {
+    stmts.push(db.prepare("SELECT id, likes FROM messages WHERE hidden = 0 ORDER BY id DESC LIMIT 60").bind());
+  }
+  const batched = await db.batch(stmts);
+  let bi = 0;
+  const fresh = batched[bi++].results;
+  const topLiked = batched[bi++].results.filter((m) => (m.likes || 0) > 0).map((m) => messageView(m));
+  const tableCheers = batched[bi++].results.filter((r) => r.count > 0).map((r) => ({ table: r.table_no, count: r.count }));
+  const mine = ids.length ? batched[bi++].results.map((m) => messageView(m, true)) : [];
+  const e = !lite ? batched[bi++] : { results: [] };
+  const likeCounts = wantLikes ? batched[bi++].results.map((x) => ({ id: x.id, likes: x.likes || 0 })) : [];
+  const featured = lite ? [] : await getFeatured(db, totals.truthMode, totals.revealId);
   if (wantStats) {
     const r = await db.prepare("SELECT sender_token FROM messages WHERE hidden = 0").bind().all();
     totals.participants = new Set(r.results.map((x) => x.sender_token).filter(Boolean)).size;
   }
-  // 最新点赞数（投屏每 20 秒刷新一次卡片上的 ❤️，不重建列表）。
-  let likeCounts = [];
-  if (wantLikes) {
-    const r = await db.prepare(
-      "SELECT id, likes FROM messages WHERE hidden = 0 ORDER BY id DESC LIMIT 60"
-    ).bind().all();
-    likeCounts = r.results.map((x) => ({ id: x.id, likes: x.likes || 0 }));
-  }
-  const e = await db.prepare(
-    "SELECT * FROM effects WHERE id > ? ORDER BY id ASC LIMIT 20"
-  ).bind(effectsSince).all();
-  const spotlight = await getSpotlight(db, totals, now);
-  const tableCheers = await readTableCheers(db, 3);
+  const spotlight = lite ? null : await getSpotlight(db, totals, now);
   let tableCall = null;
-  if (totals.callKind && totals.callUntil && totals.callUntil > now) {
+  if (!lite && totals.callKind && totals.callUntil && totals.callUntil > now) {
     tableCall = { table: totals.callTable, kind: totals.callKind, until: totals.callUntil };
     if (totals.callKind === "lucky_msg" && totals.callMsgId) {
       const lm = await db.prepare("SELECT * FROM messages WHERE id = ?").bind(totals.callMsgId).first();
@@ -293,7 +279,6 @@ async function apiLike(db, body) {
   if (!m) return fail("留言不存在。", 404);
   const now = Date.now();
   await db.prepare("UPDATE messages SET likes = likes + 1 WHERE id = ?").bind(id).run();
-  await ensureWallState(db, now);
   await bumpCounters(db, 0, 1, 0, 0, now);
   return json({ ok: true, id, likes: (m.likes || 0) + 1 });
 }
@@ -507,18 +492,19 @@ async function adminSpotlightClear(db) {
 }
 
 async function adminLuckyMessage(db, body) {
-  // 幸运留言：后台指定一条精选，或不指定时从精选留言里随机抽一条。
+  // 幸运留言：只从实名精选留言里抽（匿名留言不进池，避免请人上台尴尬）。
   let m = null;
   const id = Number(body.id);
   if (id) {
     m = await db.prepare("SELECT * FROM messages WHERE id = ?").bind(id).first();
     if (!m) return fail("留言不存在。", 404);
     if (!m.featured || m.hidden) return fail("只能选已精选且未隐藏的留言。");
+    if (m.anonymous) return fail("幸运留言只从实名精选留言里选，这条是匿名发布的。");
   } else {
     const rows = (await db.prepare(
-      "SELECT * FROM messages WHERE featured = 1 AND hidden = 0 ORDER BY featured_at DESC LIMIT 100"
+      "SELECT * FROM messages WHERE featured = 1 AND hidden = 0 AND anonymous = 0 ORDER BY featured_at DESC LIMIT 100"
     ).bind().all()).results;
-    if (!rows.length) return fail("还没有精选留言，先在留言列表里点「精选」选几条再抽。");
+    if (!rows.length) return fail("还没有实名精选留言，先在留言列表里精选几条实名留言再抽。");
     m = rows[Math.floor(Math.random() * rows.length)];
   }
   const now = Date.now();
