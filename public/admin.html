@@ -263,7 +263,7 @@
         (m.anonymous ? '<span class="badge anon">匿名发布</span>' : "") +
         (m.featured ? '<span class="badge gold">✨ 已精选</span>' : "") +
         (m.hidden ? '<span class="badge grey">已隐藏</span>' : "") +
-        "<span>❤️ " + (m.likes || 0) + "</span><span>" + fmtTime(m.createdAt) + "</span></div>" +
+        '<span style="flex:1"></span><span>' + fmtTime(m.createdAt) + "</span><span>❤️ " + (m.likes || 0) + "</span></div>" +
         '<div class="txt">' + esc(m.content) + "</div>" +
         '<div class="meta" style="margin-top:6px"><span>' + seen + "</span></div>" +
         '<div class="ops">' +

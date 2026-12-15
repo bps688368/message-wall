@@ -185,16 +185,17 @@
 
 
   // ---------- 全屏互动：幸运留言 / 干杯 TOP3，本地计时 12 秒 ----------
-  var callKey = null, callTimer = null, callStart = 0;
+  var callKey = null, callTimer = null, callStart = 0, callDur = 12000;
   function showTableCall(call) {
     if (!call) {
-      if (callKey && Date.now() - callStart < 12000) return;
+      if (callKey && Date.now() - callStart < callDur) return;
       hideTableCall(); return;
     }
     var key = call.kind + "-" + (call.table || "") + "-" + call.until;
     if (key !== callKey) {
       callKey = key;
       callStart = Date.now();
+      callDur = call.kind === "toast" ? 4000 : 12000;
       var big = $("callBig");
       if (call.kind === "lucky_msg" && call.message) {
         $("callBadge").textContent = "🎁 幸运留言";
@@ -224,7 +225,7 @@
       $("tableCall").classList.add("show");
     }
     clearTimeout(callTimer);
-    callTimer = setTimeout(hideTableCall, Math.max(0, 12000 - (Date.now() - callStart)));
+    callTimer = setTimeout(hideTableCall, Math.max(0, callDur - (Date.now() - callStart)));
   }
   function hideTableCall() {
     callKey = null; callStart = 0;

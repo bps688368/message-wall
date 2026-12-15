@@ -352,7 +352,6 @@
       $("contentInput").value = "";
       $("charCount").textContent = "0";
       $("sendOk").innerHTML = '<span class="sent-mark">已上墙 ✓ 大屏幕正在展示你的留言</span>';
-      S.cooldownUntil = Date.now() + 8000;
       refreshSendBtn();
       var btn = anonymous ? $("sendAnonBtn") : $("sendRealBtn");
       var r = btn.getBoundingClientRect();
@@ -405,7 +404,15 @@
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ token: S.token, fromTable: S.tableNo, toTable: toTable }),
     }).then(function (d) {
-      $("toastTableBtn").disabled = false;
+      var btn = $("toastTableBtn");
+      var left = 3;
+      btn.disabled = true;
+      btn.textContent = "请 " + left + " 秒后再敬";
+      var tick = setInterval(function () {
+        left--;
+        if (left <= 0) { clearInterval(tick); btn.disabled = false; btn.textContent = "敬这一桌 🍻"; }
+        else btn.textContent = "请 " + left + " 秒后再敬";
+      }, 1000);
       if (d && d.ok) {
         $("toastOk").textContent = "🍻 已敬第 " + toTable + " 桌一杯！" +
           (d.shown ? "大屏幕正在全屏展示" : "已算进第 " + toTable + " 桌的被敬酒数量");
@@ -458,6 +465,12 @@
 
   // ---------- 实时留言：与大屏同步，时间顺序（新在下），可点赞任何人的留言 ----------
   var liveById = {};
+  function fmtMsgTime(ts) {
+    if (!ts) return "";
+    var d = new Date(ts);
+    var p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
   var liveSort = "time"; // 默认按时间顺序，可切按点赞高低实时排列
   function sortLive() {
     var host = $("liveList");
@@ -491,7 +504,8 @@
     div.innerHTML =
       '<div class="row1"><span><span class="id-tag">' + esc(m.displayName || m.name) + "</span>" +
       (mine ? " · 我的" : "") + "</span>" +
-      '<span><button type="button" class="like-btn" data-id="' + esc(m.id) + '">❤️ <span class="like-n">' + (m.likes || 0) + "</span></button></span></div>" +
+      '<span style="display:flex;align-items:center;gap:8px"><span>' + fmtMsgTime(m.createdAt) + '</span>' +
+      '<button type="button" class="like-btn" data-id="' + esc(m.id) + '">❤️ <span class="like-n">' + (m.likes || 0) + "</span></button></span></div>" +
       '<div class="txt">' + esc(m.content) + "</div>" +
       (m.featured ? '<div style="margin-top:6px"><span class="badge">✨ 已精选 · 登上精选大屏</span></div>' : "");
     var host = $("liveList");
