@@ -172,10 +172,6 @@
         <button type="button" class="fx-btn" data-type="flower"><span class="ico">🌸</span><span class="lbl">撒花</span></button>
         <button type="button" class="fx-btn" data-type="applause"><span class="ico">👏</span><span class="lbl">鼓掌</span></button>
       </div>
-      <div style="margin-top:14px">
-        <div style="font-weight:800">🍻 干杯榜 TOP3</div>
-        <div id="tableCheersList" style="margin-top:6px;line-height:1.9">暂无敬酒，快敬别桌一杯吧</div>
-      </div>
       <label class="f" for="toastTableInput" style="margin-top:16px">🍻 敬其他桌一杯</label>
       <div style="display:flex;gap:10px">
         <input type="number" id="toastTableInput" min="1" max="99" inputmode="numeric" placeholder="桌号，如：8" autocomplete="off" style="flex:1">
@@ -184,6 +180,11 @@
       <p class="sub" style="margin-top:8px">敬酒会算进对方桌的被敬酒数量，大屏幕还会全屏展示敬酒画面。</p>
       <div class="okmsg" id="toastOk"></div>
       <div class="err" id="toastErr"></div>
+    </section>
+
+    <section class="card" id="cheersCard">
+      <button type="button" id="cheersToggle" class="top-toggle">🍻 干杯榜 TOP 3 <span id="cheersArrow">▾</span></button>
+      <div id="tableCheersList" style="line-height:1.9">暂无敬酒，快敬别桌一杯吧</div>
     </section>
 
     <section class="card" id="topCard">
@@ -446,6 +447,12 @@
     $("topList").style.display = S.topOpen ? "" : "none";
     $("topEmpty").style.display = S.topOpen && !$("topList").children.length ? "" : "none";
     $("topArrow").textContent = S.topOpen ? "▾" : "▸";
+  });
+  $("cheersToggle").addEventListener("click", function () {
+    var list = $("tableCheersList");
+    var hidden = list.style.display === "none";
+    list.style.display = hidden ? "" : "none";
+    $("cheersArrow").textContent = hidden ? "▾" : "▸";
   });
   function renderTop(list) {
     var sig = JSON.stringify((list || []).map(function (m) { return [m.id, m.likes]; }));
